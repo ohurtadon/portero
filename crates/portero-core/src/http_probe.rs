@@ -104,7 +104,8 @@ fn redirect_target(current: &Url, response: &Response<Body>) -> Option<Url> {
         return None;
     }
     let location = response.headers().get(LOCATION)?.to_str().ok()?;
-    let target = same_origin_url(current, current, location)?;
+    let mut target = same_origin_url(current, current, location)?;
+    target.set_fragment(None);
     (&target != current).then_some(target)
 }
 
@@ -112,7 +113,7 @@ fn same_origin_url(origin: &Url, base: &Url, href: &str) -> Option<Url> {
     if href.trim().is_empty() {
         return None;
     }
-    let mut target = base.join(href).ok()?;
+    let target = base.join(href).ok()?;
     if target.scheme() != "http"
         || target.host() != origin.host()
         || target.port_or_known_default() != origin.port_or_known_default()
@@ -121,7 +122,6 @@ fn same_origin_url(origin: &Url, base: &Url, href: &str) -> Option<Url> {
     {
         return None;
     }
-    target.set_fragment(None);
     Some(target)
 }
 
@@ -204,7 +204,19 @@ mod tests {
     }
 
     fn request(listener: &TcpListener, path: &str) -> TcpStream {
-        let (mut stream, _) = listener.accept().unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut stream = loop {
+            match listener.accept() {
+                Ok((stream, _)) => break stream,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                    assert!(Instant::now() < deadline, "no request for {path}");
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("cannot accept request for {path}: {error}"),
+            }
+        };
+        stream.set_nonblocking(false).unwrap();
         stream.set_read_timeout(Some(TIMEOUT)).unwrap();
         stream.set_write_timeout(Some(TIMEOUT)).unwrap();
         let mut reader = BufReader::new(&mut stream);
@@ -247,7 +259,7 @@ mod tests {
     fn gets_the_status_title_and_declared_local_favicon() {
         let body = "<!doctype html><head><!-- <title>Ignore</title> -->\
                     <TITLE>  My app &amp; docs\n </TITLE>\
-                    <link rel='shortcut Icon' href='/assets/icon.svg'></head>";
+                    <link rel='shortcut Icon' href='/assets/icon.svg#dark'></head>";
         let listener = listener();
         let port = listener.local_addr().unwrap().port();
         let server = serve_on(
@@ -260,7 +272,7 @@ mod tests {
             Some(HttpProbeResult {
                 status: 404,
                 title: Some("My app & docs".into()),
-                favicon_url: Some(format!("http://127.0.0.1:{port}/assets/icon.svg")),
+                favicon_url: Some(format!("http://127.0.0.1:{port}/assets/icon.svg#dark")),
             })
         );
         server.join().unwrap();
@@ -307,7 +319,7 @@ mod tests {
 
     #[test]
     fn follows_same_origin_redirects_and_resolves_icon_from_the_final_page() {
-        let redirect = "HTTP/1.1 302 Found\r\nLocation: /docs/home\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        let redirect = "HTTP/1.1 302 Found\r\nLocation: /docs/home#intro\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         let (port, server) = serve(vec![
             ("/", redirect.into()),
             (
