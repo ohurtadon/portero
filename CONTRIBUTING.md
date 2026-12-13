@@ -14,7 +14,7 @@ Thanks for your interest in Portero. The project is in its design phase; the bes
 
 - Everything is in English: code, comments, docs and commit messages.
 - User-facing strings are localized; never hard-code them.
-- Before opening a pull request: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
+- Before opening a pull request, run `scripts/verify.sh`: it runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`, the same checks as CI.
 
 ## License
 

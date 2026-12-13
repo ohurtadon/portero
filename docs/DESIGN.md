@@ -188,6 +188,7 @@ At the repository root, versioned in git. A JSON Schema is published so editors 
 
 - `kind`: `process` (a server that keeps running; Portero launches it and keeps its log) or `stack` (a command that brings something up and exits, with its `stop`).
 - `start`/`stop` are arrays: **they never go through a shell**.
+- `url` (of a service or a component) must be `http` or `https`; any other scheme is rejected when the manifest is validated, since an untrusted manifest's links can still be opened.
 - Optional `env` (string pairs). Values are never shown in the interface.
 - `requires` (other service `id`s) and `requires_app` (warn when Docker is not running, instead of launching).
 - A manifest service **claims a port only if the listening process lives inside the repository** (or is a container of its compose project). A 3000 from another repository is never confused with it.
@@ -314,7 +315,7 @@ Each phase closes with its tests green and something usable.
 - **Daemon (integration)**: start an HTTP server on a free port → it shows up with its title; annotate it → visible; kill it → annotation dropped; a reused PID does not inherit the annotation; TTL expires.
 - **Security**: a socket connection from another user is rejected (simulated peer); MCP exposes neither trust nor `secret` values.
 - **App**: view-layer tests with fixed data; the interface has no logic of its own to test.
-- CI on GitHub Actions: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` on macOS (and Linux for the core).
+- CI on GitHub Actions: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` on macOS (and Linux for the core).
 
 ## 12. Risks
 

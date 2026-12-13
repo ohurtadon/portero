@@ -2,7 +2,7 @@
 /target/
 **/*.rs.bk
 
-# Xcode y Swift
+# Xcode and Swift
 .build/
 DerivedData/
 *.xcuserstate
@@ -11,6 +11,11 @@ xcuserdata/
 
 # Local notes, never committed
 *.local.md
+
+# Environment files (secrets); only .env.example is committed
+.env
+.env.*
+!.env.example
 
 # macOS
 .DS_Store

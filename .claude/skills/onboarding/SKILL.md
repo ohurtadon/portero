@@ -24,7 +24,7 @@ Run each one, then report a table of OK / missing with the fix.
 |---|---|---|
 | Rust toolchain | `rustup show active-toolchain`; `rustup component list --installed` contains `rustfmt` and `clippy` | Install rustup from https://rustup.rs, then `rustup default stable && rustup component add rustfmt clippy` |
 | Full Xcode selected | `xcode-select -p` must not end in `CommandLineTools`; `xcodebuild -version` works | After installing Xcode, the human runs `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` |
-| xcodegen | `command -v xcodegen` | `brew install xcodegen` |
+| xcodegen (optional until M2 decides how the Xcode project is generated) | `command -v xcodegen` | `brew install xcodegen` |
 | node (for the hooks) | `node --version` (20 or newer) | `brew install node` |
 | GitHub CLI | `gh auth status` | `brew install gh`, then `gh auth login` |
 

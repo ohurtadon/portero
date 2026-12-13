@@ -97,7 +97,7 @@ Goal: projects declare their services, and the user can start them safely.
 ### `portero-manifest`
 
 - [ ] Rust types for `portero.json` (design, section 5.1) and the JSON Schema generated from them (for example with `schemars`), committed as `schema/portero.schema.json` and checked in CI to match the types.
-- [ ] Validation with clear errors (path, line if possible): unknown keys, duplicate ids, `cwd` escaping the repository (`..`, symlinks), empty `start`.
+- [ ] Validation with clear errors (path, line if possible): unknown keys, duplicate ids, `cwd` escaping the repository (`..`, symlinks), empty `start`, a service or component `url` that is not `http`/`https`.
 - [ ] Trust hash: SHA-256 over the normalized executable part (`id`, `cwd`, `start`, `stop`, `env`, `kind`). Tests: the hash changes with commands and not with names, URLs or panels.
 
 ### `portero-daemon`

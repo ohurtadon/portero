@@ -35,7 +35,8 @@ add() { case " $AREAS " in *" $1 "*) ;; *) AREAS="$AREAS $1" ;; esac; }
 areas_of() {
   AREAS=""
   local path
-  for path in $1; do
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
     case "$path" in
       Cargo.toml|Cargo.lock|rust-toolchain.toml|crates/*) add rust ;;
     esac
@@ -45,7 +46,7 @@ areas_of() {
     case "$path" in
       .claude/*|scripts/verify.sh) add harness ;;
     esac
-  done
+  done <<<"$1"
 }
 
 changed_files() {
@@ -137,7 +138,7 @@ area_app() {
 area_harness() {
   if ! ls "$ROOT"/.claude/hooks/*.test.mjs >/dev/null 2>&1; then skipped harness "hook tests" "no hook tests found"; return; fi
   if ! command -v node >/dev/null 2>&1 && [ "$LIST" -eq 0 ]; then skipped harness "hook tests" "node is not installed"; return; fi
-  step harness . "hook tests" "node --test --test-reporter=dot '.claude/hooks/*.test.mjs'"
+  step harness . "hook tests" "node --test --test-reporter=dot .claude/hooks/*.test.mjs"
 }
 
 for a in $SELECTION; do
