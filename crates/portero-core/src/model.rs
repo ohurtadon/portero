@@ -72,10 +72,20 @@ pub struct ProcessInfo {
 pub struct CommandLine(Vec<String>);
 
 impl CommandLine {
-    /// The raw arguments. Mask them before they leave the core.
+    /// The raw arguments. Use [`Self::masked_arguments`] for display or export.
     #[must_use]
     pub fn as_slice(&self) -> &[String] {
         &self.0
+    }
+
+    /// Returns an argument list with values for common sensitive option names redacted.
+    ///
+    /// Recognizes `token`, `key`, `secret`, and `password` as name components regardless of case.
+    /// Handles inline assignments and flags that take a separate value. Other arguments retain
+    /// their original spelling and order.
+    #[must_use]
+    pub fn masked_arguments(&self) -> Vec<String> {
+        crate::masking::mask_arguments(&self.0)
     }
 
     /// Number of arguments.

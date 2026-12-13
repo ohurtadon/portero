@@ -2,6 +2,7 @@
 
 mod classification;
 mod http_probe;
+mod masking;
 mod model;
 mod project;
 mod source;
