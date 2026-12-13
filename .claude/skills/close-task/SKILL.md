@@ -13,12 +13,14 @@ description: Closes a unit of work: runs scripts/verify.sh, updates docs/PLAN.md
    - `docs/PLAN.md`: tick the checkboxes of the tasks this work completes; update the Status table if a milestone changed state.
    - `docs/DESIGN.md`: update the affected sections if behavior changed (and say so in the PR). Decisions listed as open in the design are not settled here; ask the owner.
 4. **Commit and push**: commit on the working branch, then `git push -u origin <branch>` (use `--force-with-lease` only after a rebase).
-5. **PR against main**: `gh pr create` (or `gh pr edit` if it exists). The body covers:
+5. **PR against main**: first check the branch's PR state with `gh pr view --json number,state,url` (no PR, `OPEN`, `MERGED` or `CLOSED`). If it is already merged, stop: the work needs a new branch (`new-branch`). The body covers:
    - **What** changed and **why**;
    - **How it was tested** (commands run and results; anything not verified);
-   - **Plan items closed** (milestone and tasks from `docs/PLAN.md`);
+   - **Plan items closed** (milestone and tasks from `docs/PLAN.md`), and `Closes #<n>` for issues it fixes;
    - **Design sections touched** (or "none").
-6. **Report** the PR URL.
+
+   Write the body to a file in the scratchpad with the file-writing tool, never through a shell heredoc or `--body "…"`: the shell eats backticks and `$` in Markdown. Then `gh pr create --base main --title "<title>" --body-file <file>` (or `gh pr edit <n> --body-file <file>`). Read the PR back (`gh pr view <n>`) and check that inline code survived.
+6. **Report** the PR URL and its CI state (`gh pr checks <n>`; say "pending" if it has not finished).
 
 ## Review findings
 

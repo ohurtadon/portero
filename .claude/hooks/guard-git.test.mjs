@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { evaluate, repoSlug, segment } from "./guard-git.mjs";
+import { evaluate, repoSlug, segment, switchedBranch, unwrap } from "./guard-git.mjs";
 
 // Simulated world: this project is "/repo" (GitHub: acme/portero); "/other" is a different repository.
 const topOf = (dir) => (dir === "/repo" || dir.startsWith("/repo/") ? "/repo" : dir === "/other" || dir.startsWith("/other/") ? "/other" : "");
@@ -224,4 +224,106 @@ test("CLI: exit 2 with a message, 0 when allowed; broken JSON does not block", (
   const broken = run("not json");
   assert.equal(broken.status, 0);
   assert.match(broken.stderr, /letting it through/);
+});
+
+test("heredoc bodies are data, not commands", () => {
+  allows("gh issue create --title x --body-file - <<'EOF'\nDo not cat .env here.\ngit push origin main\nEOF", "main");
+  allows('cat > notes.md <<"EOF"\nrm -rf /\nEOF', "feature/x");
+  allows("cat <<-EOF\n\tgit commit -m x\n\tEOF\ngit status", "main");
+  allows("cat <<EOF\none\nEOF\ncat <<EOF2\ngit push origin main\nEOF2", "feature/x");
+  // What follows the heredoc is still analyzed.
+  blocks("cat <<EOF > note.txt\nhello\nEOF\ngit commit -m x", "main");
+  blocks("cat <<'EOF' && git push origin main\nbody\nEOF");
+  // A here-string is not a heredoc.
+  assert.deepEqual(segment("grep x <<< hello"), [["grep", "x", "<<<", "hello"]]);
+  assert.deepEqual(segment("cat <<EOF\nline\nEOF"), [["cat"]]);
+  assert.deepEqual(segment("cat<.env >out.txt"), [["cat", "<", ".env", ">", "out.txt"]]);
+});
+
+test("the branch is tracked across the segments of one command", () => {
+  allows("git switch -c feature/x && git commit -m x", "main");
+  allows("git checkout -b fix/y && git commit -am y", "main");
+  allows("git switch --create=docs/z && git commit -m z", "main");
+  blocks("git switch main && git commit -m x", "feature/x");
+  blocks("git checkout main; git merge feature/x", "feature/x");
+  blocks("git switch -c feature/x && git switch main && git commit -m x", "main");
+  // Another repository's switch does not change this one's branch.
+  blocks("git -C /other switch -c feature/x && git commit -m x", "main");
+  allows("git checkout -- src/lib.rs && git commit -m x", "feature/x");
+});
+
+test("switchedBranch reads switch and checkout", () => {
+  assert.equal(switchedBranch("switch", ["-c", "feature/x"]), "feature/x");
+  assert.equal(switchedBranch("switch", ["main"]), "main");
+  assert.equal(switchedBranch("switch", ["-"]), "");
+  assert.equal(switchedBranch("switch", ["--detach", "v1.0"]), "(detached HEAD)");
+  assert.equal(switchedBranch("checkout", ["-b", "fix/y", "origin/main"]), "fix/y");
+  assert.equal(switchedBranch("checkout", ["main"]), "main");
+  assert.equal(switchedBranch("checkout", ["--", "file.rs"]), null);
+  assert.equal(switchedBranch("commit", ["-m", "x"]), null);
+});
+
+test("wrappers and their options are unwrapped", () => {
+  blocks("env git push origin main");
+  blocks("env -i PATH=/usr/bin git push origin main");
+  blocks("env -u HOME git push origin main");
+  blocks("nice -n 10 git push origin main");
+  blocks("timeout 30 git push origin main");
+  blocks("timeout -s KILL 5m git push origin main");
+  blocks("sudo -u someone git push origin main");
+  blocks("nohup time git push origin main");
+  blocks("echo x | xargs -n 1 git push origin main");
+  blocks("FOO=1 env BAR=2 nice git commit -m x", "main");
+  assert.deepEqual(unwrap(["timeout", "-k", "5", "10s", "git", "status"]), ["git", "status"]);
+  assert.deepEqual(unwrap(["env"]), []);
+});
+
+test("secrets: patterns are not files, redirections are", () => {
+  allows('grep -rn ".env" docs/');
+  allows("rg -n '\\.env' .");
+  allows("sed -n 's/.env/x/p' README.md");
+  allows("awk '/.env/' notes.txt");
+  allows("cat .env.example");
+  blocks("grep KEY .env");
+  blocks("grep -e KEY .env.local");
+  blocks("sed -n 1p .env");
+  blocks("cat<.env");
+  blocks("wc -l < .env");
+  blocks("cat .env.sample");
+  blocks("cat .env.template");
+});
+
+test("output redirections and here-strings are not reads", () => {
+  allows("echo KEY=x > .env.example");
+  allows("cat notes.txt > .env.local");
+  allows("grep x <<< .env");
+});
+
+test("review: checkout of a file is not a branch switch", () => {
+  blocks("git checkout README.md && git commit -m x", "main");
+  blocks("git checkout src/lib.rs; git commit -m x", "main");
+  blocks("git checkout feature/x && git commit -m x", "main"); // cannot tell a branch from a file: stay safe
+  blocks("git checkout main && git commit -m x", "feature/x");
+  assert.equal(switchedBranch("checkout", ["README.md"]), null);
+});
+
+test("review: heredocs that a shell reads are analyzed", () => {
+  blocks("bash <<EOF\ngit push origin main\nEOF");
+  blocks("cat <<'EOF' | bash\ngit push origin main\nEOF");
+  blocks("sh -s <<EOF\ncat .env\nEOF");
+  blocks("env FOO=1 zsh <<EOF\ngit commit -m x\nEOF", "main");
+  allows("bash -c 'git status' <<EOF\ngit push origin main\nEOF");
+  allows("cat <<EOF > script.sh\ngit push origin main\nEOF");
+});
+
+test("review: a branch switch only carries over an && chain", () => {
+  blocks("git switch -c x; git commit -m x", "main");
+  blocks("git switch -c x || git commit -m x", "main");
+  blocks("(git switch -c x); git commit -m x", "main");
+  blocks("git switch -c x\ngit commit -m x", "main");
+  allows("git switch -c x && git add . && git commit -m x", "main");
+  // Unknown targets are guarded like main; a detached HEAD is not main.
+  blocks("git switch - && git commit -m x", "feature/x");
+  allows("git switch --detach v1 && git commit -m x", "main");
+  assert.deepEqual(segment("a && b; c || d | e").map((w) => w.before), ["", "&&", ";", "||", "|"]);
 });

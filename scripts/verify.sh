@@ -8,6 +8,7 @@
 #   Areas: rust, app, harness.
 #
 # An area whose files do not exist yet (no Cargo.toml, no app/) is reported as SKIPPED, not as a failure.
+# An area whose files exist but whose tool is missing (cargo, node) is a FAIL: it could not be checked.
 # Output: one line per check (OK / FAIL / SKIPPED); the output of a failing check is printed in full.
 # Exit code: 1 if anything failed, 2 on incorrect usage.
 set -euo pipefail
@@ -44,7 +45,7 @@ areas_of() {
       app/*|crates/portero-ffi/*|scripts/build-xcframework.sh) add app ;;
     esac
     case "$path" in
-      .claude/*|scripts/verify.sh) add harness ;;
+      .claude/*|scripts/verify.sh|.github/workflows/*) add harness ;;
     esac
   done <<<"$1"
 }
@@ -93,6 +94,19 @@ skipped() { # area label reason
   echo "SKIPPED $1 $2 - $3"
 }
 
+# A tool that the area needs but cannot be found is a failure, never a skip: a skipped check must mean
+# "nothing to check yet", not "could not check", or a green summary would hide unverified code.
+missing() { # area label reason
+  FAILED=$((FAILED + 1))
+  echo "FAIL    $1 $2 - $3"
+}
+
+# Non-interactive shells (agents, IDE tasks) often skip the profile that puts rustup's tools on PATH.
+if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
+  # shellcheck disable=SC1091
+  . "$HOME/.cargo/env"
+fi
+
 step() { # area directory label command
   local area="$1" dir="$2" label="$3" cmd="$4"
   if [ "$LIST" -eq 1 ]; then
@@ -114,7 +128,7 @@ step() { # area directory label command
 
 area_rust() {
   if [ ! -f "$ROOT/Cargo.toml" ]; then skipped rust "cargo checks" "no Cargo.toml yet (created in M0)"; return; fi
-  if ! command -v cargo >/dev/null 2>&1 && [ "$LIST" -eq 0 ]; then skipped rust "cargo checks" "cargo is not installed (see the onboarding skill)"; return; fi
+  if ! command -v cargo >/dev/null 2>&1 && [ "$LIST" -eq 0 ]; then missing rust "cargo checks" "Cargo.toml exists but cargo is not on PATH (see the onboarding skill)"; return; fi
   step rust . "fmt" "cargo fmt --all --check"
   step rust . "clippy" "cargo clippy --workspace --all-targets -- -D warnings"
   step rust . "tests" "cargo test --workspace"
@@ -137,7 +151,7 @@ area_app() {
 
 area_harness() {
   if ! ls "$ROOT"/.claude/hooks/*.test.mjs >/dev/null 2>&1; then skipped harness "hook tests" "no hook tests found"; return; fi
-  if ! command -v node >/dev/null 2>&1 && [ "$LIST" -eq 0 ]; then skipped harness "hook tests" "node is not installed"; return; fi
+  if ! command -v node >/dev/null 2>&1 && [ "$LIST" -eq 0 ]; then missing harness "hook tests" "hook tests exist but node is not on PATH (see the onboarding skill)"; return; fi
   step harness . "hook tests" "node --test --test-reporter=dot .claude/hooks/*.test.mjs"
 }
 

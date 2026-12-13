@@ -21,6 +21,7 @@ Update this table, and the task checkboxes, in the same pull request that comple
 - A milestone is done only when its **Done when** list holds and CI is green.
 - If a task changes behavior described in the design, update `DESIGN.md` in the same PR.
 - Open decisions (design, section 13) are settled by the owner. When a task depends on one, ask before starting it.
+- Spikes run outside the repository (a throwaway crate in the scratchpad). Their findings go into the design or plan in the PR that closes the spike task, and their code goes into that PR's description inside a collapsed `<details>` block, so nothing depends on a temporary folder.
 - Validation before every PR: `scripts/verify.sh` (runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`; from M2 on it also builds the app with `xcodebuild`).
 
 ## M0 · Repository bootstrap
@@ -33,7 +34,7 @@ Goal: an empty but complete workspace where CI checks every PR.
 - [x] `.github/workflows/ci.yml`: on pull requests and pushes to `main`; jobs `fmt`, `clippy`, `test` on `macos-latest`, plus `test` on `ubuntu-latest` for `portero-core` and `portero-manifest`. Use `permissions: contents: read`. Pin actions to full commit SHAs.
 - [x] `.github/dependabot.yml` for `cargo` and `github-actions`, weekly.
 - [x] `.github/ISSUE_TEMPLATE/` with `bug.yml` and `feature.yml`, and `.github/pull_request_template.md` (what, why, how it was tested, design section touched).
-- [ ] After the first green CI run: add the CI jobs (`fmt`, `clippy`, `test (macOS)`, `test (Linux)`) as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset).
+- [ ] After the first green CI run: add the CI jobs (`fmt`, `clippy`, `test (macOS)`, `test (Linux)`, `harness`) as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset).
 
 **Done when**: a PR with a trivial change runs every CI job and cannot be merged while one fails.
 
