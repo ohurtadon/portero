@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { evaluate, repoSlug, segment } from "./guard-git.mjs";
+
+// Simulated world: this project is "/repo" (GitHub: acme/portero); "/other" is a different repository.
+const topOf = (dir) => (dir === "/repo" || dir.startsWith("/repo/") ? "/repo" : dir === "/other" || dir.startsWith("/other/") ? "/other" : "");
+const with_ = (branch) => ({
+  cwd: "/repo",
+  branchOf: (dir) => (topOf(dir) === "/other" ? "main" : branch),
+  topOf,
+  projectTop: "/repo",
+  projectRepo: "acme/portero",
+});
+
+const blocks = (command, branch = "feature/x") => assert.ok(evaluate(command, with_(branch)), `should block: ${command} (${branch})`);
+const allows = (command, branch = "feature/x") => assert.equal(evaluate(command, with_(branch)), null, `should allow: ${command} (${branch})`);
+
+test("commit is blocked only on main", () => {
+  blocks("git commit -m x", "main");
+  blocks("git commit -am x", "main");
+  blocks("git commit --amend", "main");
+  blocks("git add . && git commit -m x", "main");
+  allows("git commit -m x", "docs/english");
+  allows("git commit -m x", "chore/harness");
+});
+
+test("the commit message is not a command", () => {
+  allows('git commit -m "git push origin main"', "chore/x");
+  allows('git log --grep="commit"', "main");
+  allows('echo "git push origin main"', "main");
+  allows("git status", "main");
+});
+
+test("push to main: explicit, implicit, forced", () => {
+  blocks("git push origin main");
+  blocks("git push origin HEAD:main");
+  blocks("git push origin HEAD:refs/heads/main");
+  blocks("git push origin feature/x:main");
+  blocks("git push origin :main");
+  blocks("git push origin --delete main");
+  blocks("git push", "main");
+  blocks("git push origin", "main");
+  blocks("git push origin HEAD", "main");
+  blocks("git push --force origin main");
+  blocks("git push -f origin feature/x:main");
+  blocks("git push origin +main");
+  blocks("git push --all");
+  blocks("git push --mirror origin");
+  allows("git push -u origin feature/harness", "feature/harness");
+  allows("git push", "feature/harness");
+  allows("git push origin HEAD", "feature/harness");
+  allows("git push --force-with-lease origin feature/harness", "feature/harness");
+  allows("git push origin chore/main-menu");
+});
+
+test("force push to a working branch is blocked unless --force-with-lease", () => {
+  blocks("git push --force origin chore/x");
+  blocks("git push -u --force origin feature/demo");
+  blocks("git push origin feature/demo --force");
+  blocks("git push -f");
+  blocks("git push -uf origin chore/x");
+  blocks("git push -fu origin chore/x");
+  blocks("git push origin +chore/x");
+  blocks("git push origin +HEAD:chore/x");
+  blocks("git push --force --force-with-lease origin chore/x");
+  allows("git push -u --force-with-lease origin feature/demo");
+  allows("git push --force-with-lease=chore/x:abc123 origin chore/x");
+  allows("git push --force-with-lease --force-if-includes origin chore/x");
+  allows("git push --force-with-lease origin +chore/x");
+});
+
+test("merge, rebase and reset --hard are blocked only on main", () => {
+  blocks("git merge feature/x", "main");
+  blocks("git rebase origin/main", "main");
+  blocks("git reset --hard HEAD~1", "main");
+  allows("git merge main", "chore/x");
+  allows("git rebase origin/main", "chore/x");
+  allows("git reset --hard HEAD~1", "chore/x");
+  allows("git reset --soft HEAD~1", "main");
+  allows("git pull", "main");
+});
+
+test("gh pr create and edit must target main", () => {
+  allows("gh pr create --title x");
+  allows("gh pr create --base main --title x");
+  allows("gh pr create -B main");
+  allows("gh pr create --base=main");
+  blocks("gh pr create --base develop --title x");
+  blocks("gh pr create -B release");
+  blocks("gh pr create --base=release");
+  blocks("gh pr edit 3 --base release");
+  allows("gh pr edit 3 --title new");
+  allows("gh pr view 3");
+  allows("gh pr merge 3 --squash");
+});
+
+test("scope: commands for another repository are not enforced", () => {
+  // Session is in this repo, but the command targets /other (which is on main).
+  blocks("git commit -m x", "main");
+  allows("cd /other && git commit -m x", "main");
+  allows("cd /other; git push origin main", "main");
+  allows("cd /other/sub && git commit -m x", "main");
+  allows("git -C /other commit -m x", "main");
+  allows("git -C /other push origin main", "main");
+  blocks("git -C /repo commit -m x", "main");
+  blocks("git -C /repo/sub commit -m x", "main");
+  blocks("cd /other; cd /repo && git commit -m x", "main");
+  blocks("cd /other && git -C /repo commit -m x", "main");
+  allows('bash -c "cd /other && git commit -m x"', "main");
+  blocks('bash -c "git commit -m x"', "main");
+});
+
+test("scope: relative -C and cd resolve against the current directory", () => {
+  const options = { ...with_("main"), cwd: "/repo/sub" };
+  assert.ok(evaluate("git -C .. commit -m x", options));
+  assert.equal(evaluate("git -C ../../other commit -m x", options), null);
+  assert.equal(evaluate("cd ../../other && git commit -m x", options), null);
+  assert.ok(evaluate("cd .. && git commit -m x", options));
+});
+
+test("scope: when the directory cannot be determined, the rule applies", () => {
+  blocks("cd $SOME_DIR && git commit -m x", "main");
+  blocks("cd - && git commit -m x", "main");
+  blocks("git --git-dir=/other/.git commit -m x", "main");
+  blocks("git --git-dir /other/.git commit -m x", "main");
+  // A directory that is not inside any known repository is treated as unknown.
+  blocks("git -C /nowhere commit -m x", "main");
+  const noProject = { ...with_("main"), projectTop: "" };
+  assert.ok(evaluate("cd /other && git commit -m x", noProject));
+});
+
+test("scope: gh --repo", () => {
+  blocks("gh pr create --repo acme/portero --base release");
+  blocks("gh pr create -R acme/portero --base release");
+  blocks("gh pr create --repo=ACME/Portero --base release");
+  blocks("gh pr create --repo https://github.com/acme/portero --base release");
+  allows("gh pr create --repo someone/else --base release");
+  allows("gh pr create -R someone/else --base release");
+  allows("gh pr create --repo=someone/else --base release");
+  // No --repo: the directory decides.
+  allows("cd /other && gh pr create --base release");
+  blocks("gh pr create --base release");
+  // This repository's name unknown: enforce.
+  const unknownRepo = { ...with_("feature/x"), projectRepo: "" };
+  assert.ok(evaluate("gh pr create --repo someone/else --base release", unknownRepo));
+});
+
+test("repoSlug reads GitHub remotes", () => {
+  assert.equal(repoSlug("https://github.com/Acme/Portero.git"), "acme/portero");
+  assert.equal(repoSlug("git@github.com:acme/portero.git"), "acme/portero");
+  assert.equal(repoSlug("ssh://git@github.com/acme/portero"), "acme/portero");
+  assert.equal(repoSlug("acme/portero"), "acme/portero");
+  assert.equal(repoSlug(""), "");
+});
+
+test("recursive forced rm", () => {
+  blocks("rm -rf src");
+  blocks("rm -fr src");
+  blocks("rm -r -f src");
+  blocks("rm --recursive --force src");
+  blocks("rm -Rf /");
+  blocks("rm -rf target src");
+  allows("rm -rf target");
+  allows("rm -rf crates/portero-core/target");
+  allows("rm -rf .build build DerivedData node_modules");
+  allows("rm -rf app/build/");
+  allows("rm file.txt");
+  allows("rm -f file.txt");
+  allows("rm -r folder-not-forced");
+});
+
+test("reading secrets through the terminal", () => {
+  blocks("cat .env");
+  blocks("cat app/.env.local");
+  blocks("head -5 .env.production");
+  blocks("source .env");
+  blocks("grep KEY .env");
+  allows("cat .env.example");
+  allows("git add .env.example");
+  allows("echo .env");
+  allows("cat README.md");
+});
+
+test("bash -c and chained commands", () => {
+  blocks('bash -c "git commit -m x"', "main");
+  blocks("FOO=1 git commit -m x", "main");
+  blocks("sudo git push origin main");
+  blocks("cargo test | tee x; git push origin main");
+  allows('bash -c "cargo fmt --check"', "main");
+});
+
+test("segment respects quotes", () => {
+  assert.deepEqual(segment('git commit -m "a && b" && git push'), [["git", "commit", "-m", "a && b"], ["git", "push"]]);
+  assert.deepEqual(segment("echo 'x;y'; ls"), [["echo", "x;y"], ["ls"]]);
+  assert.deepEqual(segment('echo "say \\"hi\\""'), [["echo", 'say "hi"']]);
+  assert.deepEqual(segment("git push origin\\ main"), [["git", "push", "origin main"]]);
+});
+
+test("CLI: exit 2 with a message, 0 when allowed; broken JSON does not block", () => {
+  const script = new URL("./guard-git.mjs", import.meta.url).pathname;
+  // A real throwaway repository, so the hook reads the branch from git like it does in a session.
+  const repo = mkdtempSync(join(tmpdir(), "guard-git-"));
+  const git = (...args) => spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  const run = (input) =>
+    spawnSync("node", [script], { input, encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: repo } });
+  const commit = JSON.stringify({ tool_input: { command: "git commit -m x" }, cwd: repo });
+  try {
+    const bad = run(commit);
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /Do not commit directly to "main"/);
+    git("switch", "-q", "-c", "chore/x");
+    const good = run(commit);
+    assert.equal(good.status, 0);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+  const noCommand = run(JSON.stringify({ tool_input: {} }));
+  assert.equal(noCommand.status, 0);
+  const broken = run("not json");
+  assert.equal(broken.status, 0);
+  assert.match(broken.stderr, /letting it through/);
+});

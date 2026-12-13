@@ -21,7 +21,7 @@ Update this table, and the task checkboxes, in the same pull request that comple
 - A milestone is done only when its **Done when** list holds and CI is green.
 - If a task changes behavior described in the design, update `DESIGN.md` in the same PR.
 - Open decisions (design, section 13) are settled by the owner. When a task depends on one, ask before starting it.
-- Validation before every PR: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. From M2 on, the app must also build (`xcodebuild`).
+- Validation before every PR: `scripts/verify.sh` (runs `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`; from M2 on it also builds the app with `xcodebuild`).
 
 ## M0 · Repository bootstrap
 
