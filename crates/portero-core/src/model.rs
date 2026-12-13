@@ -110,7 +110,7 @@ pub struct Project {
     pub root: PathBuf,
     /// Display name: the manifest's name or, without one, the root folder's name.
     pub name: String,
-    /// Current branch; `None` when `HEAD` is detached.
+    /// Current branch; `None` when `HEAD` is detached, unreadable or malformed.
     pub branch: Option<String>,
 }
 

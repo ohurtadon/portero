@@ -118,7 +118,7 @@ claude mcp add portero -- portero mcp
 
 ### Project
 
-Process working directory → walk up to the git repository root (`.git`) → folder name and current branch (reading `.git/HEAD`, without spawning `git`). If the root has a `portero.json`, the project takes its name and services. Processes from the same repository are grouped even when they run in subfolders.
+Walk up from the process working directory to the nearest ancestor with a `.git` entry. The root folder name is the default project name. Read `HEAD` from the `.git` directory or from the `gitdir` path in a worktree or submodule's `.git` file. Relative `gitdir` paths are resolved from the folder containing the file. This uses only filesystem reads. A detached, unreadable or malformed `HEAD` leaves the branch unknown while keeping the project. Processes from the same repository are grouped even when they run in subfolders. In M3, a `portero.json` at the root supplies the project name and services.
 
 ### Docker
 
