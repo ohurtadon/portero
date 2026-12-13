@@ -53,7 +53,7 @@ test("format: working branch with PR, changes and milestones", () => {
 
 test("format: omits what is unknown", () => {
   const text = format({ branch: "fix/y", uncommitted: 0, milestones: [] });
-  assert.equal(text, "Current branch: fix/y.\nThis branch has no open PR (or it could not be queried).");
+  assert.equal(text, "Current branch: fix/y.\nThis branch has no PR (or it could not be queried).");
   assert.equal(format({}), "");
   assert.match(format({ commit: "abc1234" }), /Detached HEAD at abc1234/);
 });
@@ -69,4 +69,14 @@ test("CLI never fails, even with broken input or a missing directory", () => {
     const result = spawnSync("node", [script], { input, encoding: "utf8", timeout: 20000 });
     assert.equal(result.status, 0);
   }
+});
+
+test("format: merged and closed PRs are reported as such", () => {
+  const merged = format({ branch: "chore/x", pr: { number: 5, title: "M0", url: "u", baseRefName: "main", state: "MERGED" } });
+  assert.match(merged, /PR #5 "M0" of this branch is already merged/);
+  assert.doesNotMatch(merged, /Open PR/);
+  const closed = format({ branch: "chore/x", pr: { number: 6, title: "Spike", url: "u", baseRefName: "main", state: "CLOSED" } });
+  assert.match(closed, /closed without merging/);
+  const open = format({ branch: "chore/x", pr: { number: 7, title: "Core", url: "u", baseRefName: "main", state: "OPEN" } });
+  assert.match(open, /Open PR: #7/);
 });

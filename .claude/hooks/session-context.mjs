@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SessionStart hook. Adds a few lines of facts to the context: the current branch (noting when it is the
-// protected main), the open pull request of the branch, the number of uncommitted changes and the milestone
+// protected main), the pull request of the branch and its state (open, merged or closed), the number of
+// uncommitted changes and the milestone
 // status from the "Status" table of docs/PLAN.md. The text states facts, never orders (hook context phrased
 // as imperatives can trip prompt-injection defenses). Everything is optional: with no network, no gh or no
 // PLAN.md the missing part is omitted, and the hook never fails or takes more than a few seconds.
@@ -9,9 +10,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-function run(cmd, args, ms = 2500) {
+function run(cmd, args, ms = 2500, cwd = undefined) {
   try {
-    return execFileSync(cmd, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: ms }).trim();
+    return execFileSync(cmd, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: ms }).trim();
   } catch {
     return "";
   }
@@ -43,8 +44,15 @@ export function format({ branch, commit, pr, uncommitted = 0, milestones = [] })
   if (!branch) lines.push(`Detached HEAD at ${commit}: there is no current branch.`);
   else if (branch === "main") lines.push('Current branch: main, which is protected; changes are made on a working branch and merged through a pull request.');
   else lines.push(`Current branch: ${branch}.`);
-  if (pr) lines.push(`Open PR: #${pr.number} "${pr.title}" against ${pr.baseRefName} (${pr.url}).`);
-  else if (branch && branch !== "main") lines.push("This branch has no open PR (or it could not be queried).");
+  if (pr && pr.state === "MERGED") {
+    lines.push(`PR #${pr.number} "${pr.title}" of this branch is already merged (${pr.url}); commits added here would not reach main without a new branch and PR.`);
+  } else if (pr && pr.state === "CLOSED") {
+    lines.push(`PR #${pr.number} "${pr.title}" of this branch was closed without merging (${pr.url}).`);
+  } else if (pr) {
+    lines.push(`Open PR: #${pr.number} "${pr.title}" against ${pr.baseRefName} (${pr.url}).`);
+  } else if (branch && branch !== "main") {
+    lines.push("This branch has no PR (or it could not be queried).");
+  }
   if (uncommitted > 0) lines.push(`Uncommitted changes: ${uncommitted} file(s).`);
   const inProgress = milestones.filter((m) => /in progress/i.test(m.status));
   const next = milestones.find((m) => /not started/i.test(m.status));
@@ -60,7 +68,7 @@ export function gather(cwd = process.cwd()) {
   const commit = branch ? "" : git("rev-parse", "--short", "HEAD");
   let pr = null;
   if (branch && branch !== "main") {
-    const json = run("gh", ["pr", "view", "--json", "number,title,url,baseRefName"], 3000);
+    const json = run("gh", ["pr", "view", "--json", "number,title,url,baseRefName,state"], 3000, cwd);
     try {
       pr = json ? JSON.parse(json) : null;
     } catch {

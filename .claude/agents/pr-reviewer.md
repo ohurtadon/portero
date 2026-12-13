@@ -26,3 +26,8 @@ Always cite `file:line` and the minimal snippet; if you did not see it, do not c
 |---|---|---|---|
 
 Severity: **P0** (blocks: security, trust model, data leaving the machine, secrets), **P1** (must be fixed before merging), **P2** (improvement within the PR's scope; also fixed in the PR unless the owner decides otherwise). End with **What I reviewed** and **What I could not verify**. If there are no findings, say so explicitly ("No findings") and name what you would look at with more context.
+
+Keep the signal high:
+- **P2 only when it is worth a change in this PR.** Group P2s that share a cause into one row (for example "three sections still describe the old crate"), and drop observations that need no change ("none needed", "harmless", "optional"): mention them, if at all, in one line under **What I reviewed**.
+- **Out of scope**: commit trailers and attribution lines (the session sets them), commit message wording, and anything the "Do not flag" list in `AGENTS.md` excludes.
+- **Doubts are not findings.** If you could not confirm something, put it under **What I could not verify** instead of the table.

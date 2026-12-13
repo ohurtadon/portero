@@ -38,11 +38,12 @@ Run `scripts/verify.sh` before opening a pull request. Once code exists it runs 
 
 Tooling for Claude Code lives in `.claude/` and `scripts/`:
 
-- **Hook `guard-git`** (`.claude/hooks/guard-git.mjs`): blocks commits and pushes to `main`, force pushes without `--force-with-lease`, `merge`/`rebase`/`reset --hard` while on `main`, creating or editing a PR with a base other than `main`, recursive forced `rm` outside build directories, and reading `.env` files through the terminal. It only applies to commands that operate on this repository.
-- **Hook `session-context`**: prints the current branch, its open PR, uncommitted changes and the milestone status from `docs/PLAN.md` when a session starts.
-- **Skills**: `new-branch` (start work from an up-to-date `main`), `close-task` (validate, update the plan, open the PR) and `onboarding` (check a machine's tools).
+- **Hook `guard-git`** (`.claude/hooks/guard-git.mjs`): blocks commits and pushes to `main`, force pushes without `--force-with-lease`, `merge`/`rebase`/`reset --hard` while on `main`, creating or editing a PR with a base other than `main`, recursive forced `rm` outside build directories, and reading `.env` files through the terminal (only `.env.example` is readable). It only applies to commands that operate on this repository, follows branch switches within one command, unwraps `env`/`nice`/`timeout`/`sudo`/`xargs`, and ignores heredoc bodies. If the hook crashes or times out, the command is blocked (`"onFailure": "block"`); if its input is malformed, the command goes through with a warning.
+- **Hook `session-context`**: prints the current branch, its PR and whether that PR is open, merged or closed, uncommitted changes and the milestone status from `docs/PLAN.md` when a session starts.
+- **Skills**: `new-branch` (start work from an up-to-date `main`), `close-task` (validate, update the plan, open the PR), `merge-pr` (merge only when the owner asks and the PR is open, green and reviewed) and `onboarding` (check a machine's tools).
+- **PR and issue bodies** are written to a file with the file tool and passed with `--body-file`; shell heredocs and `--body "…"` mangle backticks and `$`.
 - **Subagent `pr-reviewer`**: read-only review of the diff against `origin/main` with the rules below.
-- **`scripts/verify.sh`**: validates the areas the diff touches (`--all` for everything, `--list` to see what would run). Areas without code yet are skipped.
+- **`scripts/verify.sh`**: validates the areas the diff touches (`--all` for everything, `--list` to see what would run). Areas without code yet are skipped; an area whose tool is missing (`cargo`, `node`) fails, so a green summary always means the checks ran. It loads `~/.cargo/env` itself when `cargo` is not on `PATH`, as happens in non-interactive shells.
 
 The hooks are a convenience inside Claude Code. The GitHub ruleset on `main` is the real protection.
 
@@ -66,3 +67,5 @@ Rules for reviewing a pull request in this repository (used by Codex and any oth
 **Do not flag:**
 - Style that `rustfmt` or `clippy` already covers.
 - Anything the PR description says the design already decided.
+- Commit trailers, attribution lines and commit message wording.
+- Observations that need no change in the PR.
