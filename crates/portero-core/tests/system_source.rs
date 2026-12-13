@@ -24,9 +24,7 @@ fn finds_a_listener_opened_by_this_process() {
     assert!(listener.process.start > 0);
 
     let process = scan
-        .processes
-        .iter()
-        .find(|p| p.id == listener.process)
+        .process(listener.process)
         .expect("the listener's process is in the scan");
     let cwd = std::env::current_dir().unwrap().canonicalize().unwrap();
     assert_eq!(
@@ -53,9 +51,6 @@ fn every_listener_points_to_a_listed_process() {
     let _socket = TcpListener::bind("127.0.0.1:0").unwrap();
     let scan = SystemPortSource::new().unwrap().scan().unwrap();
     for listener in &scan.listeners {
-        assert!(
-            scan.processes.iter().any(|p| p.id == listener.process),
-            "{listener:?}"
-        );
+        assert!(scan.process(listener.process).is_some(), "{listener:?}");
     }
 }

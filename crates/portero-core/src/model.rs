@@ -1,5 +1,6 @@
 //! The model shared by every layer: listeners, processes, projects and categories.
 
+use std::fmt;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
@@ -52,16 +53,54 @@ pub struct ProcessInfo {
     pub name: String,
     /// Path of the executable, when it can be read.
     pub executable: Option<PathBuf>,
-    /// Raw command line, argument by argument.
-    ///
-    /// It may carry secrets (`--token=…`), so it is **never serialized**: anything that leaves the core
-    /// must use the masked form (design, section 8).
+    /// Raw command line. It may carry secrets, so it is never serialized nor printed by `Debug`
+    /// (see [`CommandLine`]).
     #[serde(skip)]
-    pub command_line: Vec<String>,
+    pub command_line: CommandLine,
     /// Working directory, when it can be read.
     pub cwd: Option<PathBuf>,
     /// Real user ID of the owner, when it can be read.
     pub uid: Option<u32>,
+}
+
+/// A raw command line, argument by argument.
+///
+/// It may carry secrets (`--token=…`), so it never leaves the core as is: it is not serialized, and its
+/// `Debug` output only says how many arguments it has. Anything shown to the user or an agent must use the
+/// masked form (design, section 8).
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct CommandLine(Vec<String>);
+
+impl CommandLine {
+    /// The raw arguments. Mask them before they leave the core.
+    #[must_use]
+    pub fn as_slice(&self) -> &[String] {
+        &self.0
+    }
+
+    /// Number of arguments.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Whether there are no arguments (the command line could not be read).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl From<Vec<String>> for CommandLine {
+    fn from(arguments: Vec<String>) -> Self {
+        Self(arguments)
+    }
+}
+
+impl fmt::Debug for CommandLine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "CommandLine(<redacted, {} args>)", self.0.len())
+    }
 }
 
 /// A git repository that groups listeners.
@@ -100,7 +139,7 @@ mod tests {
             },
             name: "node".into(),
             executable: Some("/usr/local/bin/node".into()),
-            command_line: vec!["node".into(), "server.js".into(), "--token=s3cr3t".into()],
+            command_line: vec!["node".into(), "server.js".into(), "--token=s3cr3t".into()].into(),
             cwd: Some("/work/my-app".into()),
             uid: Some(501),
         }
@@ -114,6 +153,15 @@ mod tests {
     }
 
     #[test]
+    fn command_line_is_never_printed_by_debug() {
+        let process = process();
+        let printed = format!("{process:?} {:?}", process.command_line);
+        assert!(!printed.contains("s3cr3t"), "{printed}");
+        assert!(printed.contains("<redacted, 3 args>"));
+        assert_eq!(process.command_line.as_slice()[2], "--token=s3cr3t");
+    }
+
+    #[test]
     fn process_info_round_trips_without_the_command_line() {
         let original = process();
         let back: ProcessInfo =
@@ -121,7 +169,7 @@ mod tests {
         assert_eq!(
             back,
             ProcessInfo {
-                command_line: Vec::new(),
+                command_line: CommandLine::default(),
                 ..original
             }
         );

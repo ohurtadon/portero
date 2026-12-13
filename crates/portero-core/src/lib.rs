@@ -3,5 +3,5 @@
 mod model;
 mod source;
 
-pub use model::{Category, Listener, ProcessId, ProcessInfo, Project, Protocol};
+pub use model::{Category, CommandLine, Listener, ProcessId, ProcessInfo, Project, Protocol};
 pub use source::{FixturePortSource, PortSource, Scan, SourceError, SystemPortSource};
