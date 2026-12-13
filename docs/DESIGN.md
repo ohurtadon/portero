@@ -11,7 +11,7 @@ It has two layers of information:
 1. **Universal detection.** With zero configuration, Portero sees every listening port, the process holding it, its working directory, its git repository and branch, the page title if it answers HTTP, and the Docker container if there is one.
 2. **Declared context.** A project can declare its services in a **manifest** (`portero.json`), and an AI coding agent (Claude Code, Codex…) can **annotate** a port live over MCP: what it is, which branch, which test user is signed in, which links matter.
 
-What sets Portero apart from a port viewer is the **contract with agents**: the manifest and the MCP tools. Agents don't only write context, they also ask questions ("what is holding 3100?", "which port is free?", "give me the web server's log").
+What sets Portero apart from a port viewer is the **contract with agents**: the manifest and the MCP tools. Agents don't only write context, they also ask questions ("what is holding 3000?", "which port is free?", "give me the web server's log").
 
 ### Why
 
