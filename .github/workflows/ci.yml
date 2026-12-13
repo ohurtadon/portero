@@ -47,7 +47,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --workspace
 
-  # The core and the manifest are cross-platform (design, section 9).
+  # The core, manifest, and CLI are cross-platform (design, section 9).
   test-linux:
     name: test (Linux)
     runs-on: ubuntu-latest
@@ -56,7 +56,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p portero-core -p portero-manifest
+      - run: cargo test -p portero-core -p portero-manifest -p portero-cli
 
   # The Claude Code hooks guard main and secrets; their tests keep a broken hook from merging.
   # Node comes preinstalled on the runner; the shell expands the glob, so any supported Node works.

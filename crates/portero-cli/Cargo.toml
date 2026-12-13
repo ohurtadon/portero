@@ -10,5 +10,11 @@ repository.workspace = true
 name = "portero"
 path = "src/main.rs"
 
+[dependencies]
+portero-core = { path = "../portero-core" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
 [lints]
 workspace = true

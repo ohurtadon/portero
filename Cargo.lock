@@ -468,6 +468,12 @@ dependencies = [
 [[package]]
 name = "portero-cli"
 version = "0.0.0"
+dependencies = [
+ "portero-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
 
 [[package]]
 name = "portero-core"
