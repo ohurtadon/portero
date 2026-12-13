@@ -13,16 +13,14 @@ It has two layers of information:
 
 What sets Portero apart from a port viewer is the **contract with agents**: the manifest and the MCP tools. Agents don't only write context, they also ask questions ("what is holding 3100?", "which port is free?", "give me the web server's log").
 
-### Origin
+### Why
 
-Portero generalizes a small dev-services panel from one of the author's projects: a Node server on `localhost` that detects services by port with `lsof`, starts and stops the services in a catalog file, and lists local test accounts. Its limits, which Portero removes:
+Developers juggling several projects end up with a pile of local servers and no clear picture of them:
 
-- You have to remember to start it, and it lives in a browser tab.
-- It only knows one project.
-- It spawns `lsof` on every request.
+- `lsof -iTCP -sTCP:LISTEN` answers "which PID", not "which project, which branch, what is it".
 - Docker-hosted services show up as `com.docker.backend`, with no idea which container is which.
-
-That project becomes Portero's first user: its catalog file turns into a `portero.json` and the Node panel is retired.
+- Per-project dashboards and scripts have to be remembered, started, and kept in a browser tab, and each one only knows its own project.
+- Coding agents start dev servers in the background and lose track of them; the next agent (or the human) has no way to ask what is running and why.
 
 ### Non-goals
 
@@ -40,13 +38,13 @@ That project becomes Portero's first user: its catalog file turns into a `porter
 ```text
 Portero                                   12 ports   ⚙︎
 ─────────────────────────────────────────────────────────
-▾ my-shop · feature/checkout                 ✓ trusted
+▾ my-app · feature/search                   ✓ trusted
     ● Web                   3000   Open  Log  ■
     ● API                   8080   Open  Log  ■
-    ◐ Supabase local        3/4    Studio  Mailpit  ■
-    ○ Back office           3300   ▶ Start
-    ▸ Local accounts (6)           from manifest
-    ▸ Cashier session…             from Claude Code
+    ◐ Data stack            2/3    Adminer  ■
+    ○ Docs site             4000   ▶ Start
+    ▸ Dev links (4)                from manifest
+    ▸ Search tuning session…       from Claude Code
 ▾ other-project · main
     ● vite                  5173   Open
 ▸ No project (2)
@@ -124,7 +122,7 @@ Process working directory → walk up to the git repository root (`.git`) → fo
 
 ### Docker
 
-If the port is held by Docker Desktop (`com.docker.backend`, `vpnkit`…) or OrbStack, Portero queries the Docker API (the `bollard` crate, user socket) and matches published ports to containers: container name, image and compose project (`com.docker.compose.project`, or the compose working directory, to group it with the repository). So "54322" becomes `supabase_db_my-shop`.
+If the port is held by Docker Desktop (`com.docker.backend`, `vpnkit`…) or OrbStack, Portero queries the Docker API (the `bollard` crate, user socket) and matches published ports to containers: container name, image and compose project (`com.docker.compose.project`, or the compose working directory, to group it with the repository). So "5432" becomes `my-app-postgres-1`.
 
 ### HTTP probing
 
@@ -152,7 +150,7 @@ At the repository root, versioned in git. A JSON Schema is published so editors 
 {
   "$schema": "https://…/portero.schema.json",
   "version": 1,
-  "project": { "name": "My Shop" },
+  "project": { "name": "My App" },
   "services": [
     {
       "id": "web",
@@ -164,25 +162,25 @@ At the repository root, versioned in git. A JSON Schema is published so editors 
       "start": ["npm", "run", "dev"]
     },
     {
-      "id": "supabase",
-      "name": "Supabase local",
+      "id": "data",
+      "name": "Data stack",
       "kind": "stack",
-      "cwd": "backend",
-      "start": ["supabase", "start"],
-      "stop": ["supabase", "stop"],
+      "cwd": "infra",
+      "start": ["docker", "compose", "up", "-d"],
+      "stop": ["docker", "compose", "down"],
       "requires_app": "Docker",
       "components": [
-        { "id": "api", "name": "API", "port": 54321 },
-        { "id": "studio", "name": "Studio", "port": 54323, "url": "http://localhost:54323" },
-        { "id": "mailpit", "name": "Mailpit", "port": 54324, "url": "http://localhost:54324" }
+        { "id": "postgres", "name": "Postgres", "port": 5432 },
+        { "id": "redis", "name": "Redis", "port": 6379 },
+        { "id": "adminer", "name": "Adminer", "port": 8081, "url": "http://localhost:8081" }
       ]
     }
   ],
   "panels": [
     {
-      "id": "accounts",
-      "title": "Local accounts",
-      "source": "tools/portero/accounts.json"
+      "id": "links",
+      "title": "Dev links",
+      "source": "tools/portero/links.json"
     }
   ]
 }
@@ -202,10 +200,10 @@ An agent annotates a port with ephemeral information:
 ```json
 {
   "port": 8080,
-  "title": "API against local Supabase",
+  "title": "API with the new search index",
   "blocks": [
-    { "type": "kv", "items": [["Branch", "feature/checkout"], ["Session", "cashier@example.test"]] },
-    { "type": "link", "label": "Screen under test", "url": "http://localhost:3000/checkout" }
+    { "type": "kv", "items": [["Branch", "feature/search"], ["Signed in as", "test-user@example.test"]] },
+    { "type": "link", "label": "Page under test", "url": "http://localhost:3000/search" }
   ],
   "ttl_seconds": 3600
 }
@@ -297,12 +295,11 @@ Each phase closes with its tests green and something usable.
 
 - `portero-daemon` (polling loop and events), `portero-ffi`, SwiftUI app.
 - Grouped list, open, copy, reveal in Finder, open terminal, stop with confirmation, Docker, down notification, open at login.
-- **Done when**: the app replaces the original Node panel's status view in daily use.
+- **Done when**: the menu bar shows every dev server of a real multi-project setup correctly grouped, and stopping one from the app works.
 
 ### v2 · Manifest and trust
 
 - `portero-manifest`, published schema, trust in the interface, start/stop/restart, logs, fixed panels.
-- The original project migrates its catalog to `portero.json` and retires its Node panel.
 - **Done when**: a whole multi-service project can be brought up and down from the menu bar, and changing a command in the manifest asks for trust again.
 
 ### v3 · Agents
