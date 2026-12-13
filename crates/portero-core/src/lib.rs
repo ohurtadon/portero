@@ -1,11 +1,13 @@
 //! Port, process and project detection: the model, detection, enrichment and classification.
 
 mod classification;
+mod http_probe;
 mod model;
 mod project;
 mod source;
 
 pub use classification::classify_process;
+pub use http_probe::{HttpProbe, HttpProbeResult, LoopbackHttpProbe};
 pub use model::{Category, CommandLine, Listener, ProcessId, ProcessInfo, Project, Protocol};
 pub use project::resolve_project;
 pub use source::{FixturePortSource, PortSource, Scan, SourceError, SystemPortSource};
