@@ -32,7 +32,7 @@ impl Scan {
 ///
 /// The underlying errors are kept as messages, for display only: the `listeners` crate's error type cannot
 /// be sent between threads.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum SourceError {
     /// The system's process information could not be initialized.
     #[error("cannot read process information: {0}")]

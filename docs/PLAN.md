@@ -8,7 +8,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 |---|---|
 | M0 · Repository bootstrap | In progress |
 | M1 · Core and CLI (design v0) | Complete |
-| M2 · Menu bar app (design v1) | Not started |
+| M2 · Menu bar app (design v1) | In progress |
 | M3 · Manifest and trust (design v2) | Not started |
 | M4 · Agents: socket and MCP (design v3) | Not started |
 | M5 · Release | Not started |
@@ -72,8 +72,8 @@ Goal: the app replaces running `portero ls` by hand.
 
 ### M2.1 PR · Live snapshots and events
 
-- [ ] Polling loop on tokio (2 s with the popover open, 5 s closed), diffing snapshots into events (`port_opened`, `port_closed`, `status_changed`).
-- [ ] Verify event diffs and polling with fixture snapshots before wiring up the app.
+- [x] Polling loop on tokio (2 s with the popover open, 5 s closed), diffing snapshots into events (`port_opened`, `port_closed`, `status_changed`).
+- [x] Verify event diffs and polling with fixture snapshots before wiring up the app.
 
 ### M2.2 PR · Read-only menu bar app
 

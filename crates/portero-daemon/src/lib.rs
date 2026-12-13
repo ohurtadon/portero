@@ -1,1 +1,9 @@
 //! Live state: the polling loop, events, annotations, trust, launched services and the Unix socket.
+
+mod events;
+mod polling;
+#[cfg(test)]
+mod tests;
+
+pub use events::{Event, SnapshotUpdate, diff_snapshots};
+pub use polling::{Daemon, DaemonState};

@@ -150,7 +150,9 @@ Callers can supply verified Apple signatures and choose whether to probe HTTP gl
 
 ### Pace
 
-Polling every 2 s while the popover is open and every 5 s otherwise (configurable). Each cycle diffs against the previous one and emits events (`port_opened`, `port_closed`, `status_changed`); the interface and subscribers only receive changes. Annotations of processes that died are dropped in the same cycle.
+The daemon takes an immediate snapshot, then waits 2 s between scans with the popover open and 5 s otherwise (configurable in M2.3). Visibility changes recalculate the delay using the last scan's completion time. Scans run on a blocking worker and do not overlap.
+
+The first successful scan establishes the baseline. Each later successful scan compares listeners by protocol, port, and full process identity. A replacement process closes the old listener and opens the new one. Changes to the same listener's metadata, including HTTP or project details, emit `status_changed`. The daemon publishes `port_closed`, `port_opened`, and `status_changed` in that order, together with the snapshot they describe. A failed scan retains the last successful snapshot and reports an error without emitting closure events. Subscribers that miss event batches can read the latest snapshot. In M4, annotations of processes that died are dropped in the same cycle.
 
 ## 5. Contract with projects and agents
 
@@ -329,7 +331,7 @@ Each phase closes with its tests green and something usable.
 - **Daemon (integration)**: start an HTTP server on a free port → it shows up with its title; annotate it → visible; kill it → annotation dropped; a reused PID does not inherit the annotation; TTL expires.
 - **Security**: a socket connection from another user is rejected (simulated peer); MCP exposes neither trust nor `secret` values.
 - **App**: view-layer tests with fixed data; the interface has no logic of its own to test.
-- CI on GitHub Actions: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` on macOS (and tests for the core, manifest, and CLI on Linux).
+- CI on GitHub Actions: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` on macOS (and tests for the core, manifest, CLI, and daemon on Linux).
 
 ## 12. Risks
 
