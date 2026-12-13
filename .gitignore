@@ -9,5 +9,8 @@ DerivedData/
 xcuserdata/
 *.xcframework
 
+# Local notes, never committed
+*.local.md
+
 # macOS
 .DS_Store

@@ -5,7 +5,7 @@ A macOS menu bar app that shows what is listening on your machine's ports, group
 - Core, daemon and CLI in **Rust**; interface in **SwiftUI** (`MenuBarExtra`), bridged with UniFFI.
 - Status: **design**. Nothing is implemented yet.
 
-Design document: [`docs/DESIGN.md`](docs/DESIGN.md).
+Design document: [`docs/DESIGN.md`](docs/DESIGN.md). Development plan: [`docs/PLAN.md`](docs/PLAN.md).
 
 Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md).
 

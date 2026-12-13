@@ -13,6 +13,8 @@ Instructions for AI coding agents (Claude Code, Codex and others) working in thi
 - `main` is protected: every change goes through a pull request. Never push to `main` directly and never force-push.
 - Work on a branch (`feature/…`, `fix/…`, `docs/…`, `chore/…`) and open the pull request against `main`.
 - Read [`docs/DESIGN.md`](docs/DESIGN.md) before changing behavior. If a change contradicts the design, update the design in the same pull request and say so in its description.
+- Work follows [`docs/PLAN.md`](docs/PLAN.md): one milestone at a time, in order. Update its status table and checkboxes in the PR that completes the work.
+- Files named `*.local.md` are local notes for the owner's machine; they are git-ignored and must never be committed.
 - Open decisions are listed in section 13 of the design. Do not settle one on your own; ask the owner.
 
 ## Rules that must not be broken
