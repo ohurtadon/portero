@@ -137,16 +137,14 @@ area_rust() {
 area_app() {
   if [ ! -d "$ROOT/app" ]; then skipped app "xcodebuild" "no app/ directory yet (created in M2)"; return; fi
   # xcodebuild needs the full Xcode, not the Command Line Tools.
-  if xcode-select -p 2>/dev/null | grep -q CommandLineTools && [ -d /Applications/Xcode.app ]; then
+  if [ -z "${DEVELOPER_DIR:-}" ] && [[ "$(xcode-select -p 2>/dev/null)" == *CommandLineTools ]] && [ -d /Applications/Xcode.app ]; then
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
   fi
-  # TODO(M2): replace this placeholder with the real project and scheme once M2 defines them, and add the
-  # app's unit tests. Until then the area is skipped when no Xcode project exists.
-  local project
-  project="$(find "$ROOT/app" -maxdepth 2 -name '*.xcodeproj' -print -quit 2>/dev/null || true)"
-  if [ -z "$project" ]; then skipped app "xcodebuild" "no Xcode project in app/ yet (M2 defines it)"; return; fi
-  if [ "$LIST" -eq 0 ] && ! xcodebuild -version >/dev/null 2>&1; then skipped app "xcodebuild" "full Xcode is not selected (see the onboarding skill)"; return; fi
-  step app . "build" "xcodebuild -project '${project#"$ROOT"/}' -scheme Portero -configuration Debug -destination 'platform=macOS' build"
+  if [ "$LIST" -eq 0 ] && ! xcodebuild -version >/dev/null 2>&1; then missing app "xcodebuild" "full Xcode is not selected (see the onboarding skill)"; return; fi
+  local prior_failures=$FAILED
+  step app . "XCFramework" "scripts/build-xcframework.sh"
+  if [ "$FAILED" -ne "$prior_failures" ]; then return; fi
+  step app . "build" "xcodebuild -project app/Portero.xcodeproj -scheme Portero -configuration Debug -destination 'platform=macOS' -derivedDataPath app/.build/DerivedData CODE_SIGNING_ALLOWED=NO build"
 }
 
 area_harness() {

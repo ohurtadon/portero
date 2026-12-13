@@ -1,0 +1,357 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		29DA23B3D5EC369E14D55D0E /* PopoverVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A0F6CCEB746B27084E951E /* PopoverVisibility.swift */; };
+		6102E1891B205E9A347CA7DC /* MenuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87BA9D32DBF172C0DA6CB952 /* MenuModel.swift */; };
+		83A3DDFA9AA3E74F02E9EB55 /* PorteroApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0C692E62A08419BB14B3C1 /* PorteroApp.swift */; };
+		9028BE176A93B6398330C70E /* PorteroFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F19182535F10A27D5F66C6A2 /* PorteroFFI.xcframework */; };
+		90CEAAC1D529F4BE1C6DB283 /* MenuPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16950A71362E5D820A3F0A98 /* MenuPopover.swift */; };
+		D0BBD7EC10FD3AD9E72B4830 /* portero_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197BC0EA4B6524731EA72930 /* portero_ffi.swift */; };
+		EF94D43B6A8C793F5B2D926E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = BAB6AB20BD52F11E46E6AC91 /* Localizable.xcstrings */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		16950A71362E5D820A3F0A98 /* MenuPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPopover.swift; sourceTree = "<group>"; };
+		197BC0EA4B6524731EA72930 /* portero_ffi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = portero_ffi.swift; sourceTree = "<group>"; };
+		4DFB2623C12515C1FF9F8591 /* Portero.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Portero.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		71A0F6CCEB746B27084E951E /* PopoverVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverVisibility.swift; sourceTree = "<group>"; };
+		87BA9D32DBF172C0DA6CB952 /* MenuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuModel.swift; sourceTree = "<group>"; };
+		BAB6AB20BD52F11E46E6AC91 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		DA0C692E62A08419BB14B3C1 /* PorteroApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PorteroApp.swift; sourceTree = "<group>"; };
+		F19182535F10A27D5F66C6A2 /* PorteroFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = PorteroFFI.xcframework; path = Generated/PorteroFFI.xcframework; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		814519C62EF9421230063DA7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9028BE176A93B6398330C70E /* PorteroFFI.xcframework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		38D447A9991846DFD9ECE1ED = {
+			isa = PBXGroup;
+			children = (
+				39E059169F904338FF973F69 /* Generated */,
+				8A082CE21BC46AB1A93FB08E /* Portero */,
+				7DB6FF9E0FB28613F06B44A0 /* Frameworks */,
+				3B8FE525E585BE0A67F4C44F /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		39E059169F904338FF973F69 /* Generated */ = {
+			isa = PBXGroup;
+			children = (
+				197BC0EA4B6524731EA72930 /* portero_ffi.swift */,
+			);
+			path = Generated;
+			sourceTree = "<group>";
+		};
+		3B8FE525E585BE0A67F4C44F /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				4DFB2623C12515C1FF9F8591 /* Portero.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		7DB6FF9E0FB28613F06B44A0 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				F19182535F10A27D5F66C6A2 /* PorteroFFI.xcframework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		8A082CE21BC46AB1A93FB08E /* Portero */ = {
+			isa = PBXGroup;
+			children = (
+				BAB6AB20BD52F11E46E6AC91 /* Localizable.xcstrings */,
+				87BA9D32DBF172C0DA6CB952 /* MenuModel.swift */,
+				16950A71362E5D820A3F0A98 /* MenuPopover.swift */,
+				71A0F6CCEB746B27084E951E /* PopoverVisibility.swift */,
+				DA0C692E62A08419BB14B3C1 /* PorteroApp.swift */,
+			);
+			path = Portero;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C97141673B8870740D04FC70 /* Portero */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1C8EF421CB525BFD11D42C80 /* Build configuration list for PBXNativeTarget "Portero" */;
+			buildPhases = (
+				A005F8DA6427294AD2BC1A72 /* Sources */,
+				305D44FE09A4089611F63570 /* Resources */,
+				814519C62EF9421230063DA7 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Portero;
+			packageProductDependencies = (
+			);
+			productName = Portero;
+			productReference = 4DFB2623C12515C1FF9F8591 /* Portero.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		BC4DC78EFF46271B6762F618 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 60CE8D8C722A26C29827E6E5 /* Build configuration list for PBXProject "Portero" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+				es,
+			);
+			mainGroup = 38D447A9991846DFD9ECE1ED;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3B8FE525E585BE0A67F4C44F /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C97141673B8870740D04FC70 /* Portero */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		305D44FE09A4089611F63570 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EF94D43B6A8C793F5B2D926E /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A005F8DA6427294AD2BC1A72 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6102E1891B205E9A347CA7DC /* MenuModel.swift in Sources */,
+				90CEAAC1D529F4BE1C6DB283 /* MenuPopover.swift in Sources */,
+				29DA23B3D5EC369E14D55D0E /* PopoverVisibility.swift in Sources */,
+				83A3DDFA9AA3E74F02E9EB55 /* PorteroApp.swift in Sources */,
+				D0BBD7EC10FD3AD9E72B4830 /* portero_ffi.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		407FFC36A9B32B5941FB2703 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Generated\"",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.ohurtadon.portero;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		935A9AE5281D1B9F84DF86BE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		E369B141F8278A92A6266AF3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F2306C0ED5C15A8E50CD2509 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				FRAMEWORK_SEARCH_PATHS = (
+					"$(inherited)",
+					"\"Generated\"",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
+				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.github.ohurtadon.portero;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1C8EF421CB525BFD11D42C80 /* Build configuration list for PBXNativeTarget "Portero" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				407FFC36A9B32B5941FB2703 /* Debug */,
+				F2306C0ED5C15A8E50CD2509 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		60CE8D8C722A26C29827E6E5 /* Build configuration list for PBXProject "Portero" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				935A9AE5281D1B9F84DF86BE /* Debug */,
+				E369B141F8278A92A6266AF3 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = BC4DC78EFF46271B6762F618 /* Project object */;
+}

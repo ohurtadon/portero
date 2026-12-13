@@ -6,5 +6,23 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "portero-bindgen-swift"
+path = "src/bin/bindgen_swift.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+portero-core = { path = "../portero-core" }
+portero-daemon = { path = "../portero-daemon" }
+thiserror.workspace = true
+tokio.workspace = true
+uniffi.workspace = true
+
 [lints]
 workspace = true

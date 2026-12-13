@@ -77,13 +77,13 @@ Goal: the app replaces running `portero ls` by hand.
 
 ### M2.2 PR · Read-only menu bar app
 
-- [ ] UniFFI interface: start/stop the daemon, a callback for events, and the current snapshot.
-- [ ] `scripts/build-xcframework.sh`: builds `aarch64-apple-darwin` and `x86_64-apple-darwin`, merges them, generates the Swift bindings and the XCFramework.
-- [ ] Xcode project (decide in the PR: XcodeGen `project.yml` or a checked-in `.xcodeproj`), SwiftUI `MenuBarExtra` with `.window` style, `LSUIElement` so there is no Dock icon. Deployment target macOS 14 (decision D3).
-- [ ] Popover per the design mock: groups, rows, and status.
-- [ ] Menu bar icon with the count of development listeners.
-- [ ] Localization with String Catalogs: English base, Spanish translation; no hard-coded strings.
-- [ ] Add the app build (`xcodebuild build`) to CI.
+- [x] UniFFI interface: start/stop the daemon, a callback for events, and the current snapshot.
+- [x] `scripts/build-xcframework.sh`: builds `aarch64-apple-darwin` and `x86_64-apple-darwin`, merges them, generates the Swift bindings and the XCFramework.
+- [x] Checked-in `.xcodeproj`, SwiftUI `MenuBarExtra` with `.window` style, `LSUIElement` so there is no Dock icon. Deployment target macOS 14 (decision D3).
+- [x] Popover per the design mock: groups, rows, and status.
+- [x] Menu bar icon with the count of development listeners.
+- [x] Localization with String Catalogs: English base, Spanish translation; no hard-coded strings.
+- [x] Add the app build (`xcodebuild build`) to CI.
 
 ### M2.3 PR · Listener actions and preferences
 

@@ -1,0 +1,72 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "action.quit" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quit Portero" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Salir de Portero" } }
+      }
+    },
+    "empty.ports" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No ports are listening." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay puertos en escucha." } }
+      }
+    },
+    "group.no-project" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No project" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin proyecto" } }
+      }
+    },
+    "group.system" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "System" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sistema" } }
+      }
+    },
+    "menu.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Portero" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Portero" } }
+      }
+    },
+    "row.http" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "HTTP" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "HTTP" } }
+      }
+    },
+    "row.listening" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Listening" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "En escucha" } }
+      }
+    },
+    "row.unknown-process" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown process" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Proceso desconocido" } }
+      }
+    },
+    "scan.stale" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Showing the last successful scan." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrando el último escaneo completado." } }
+      }
+    },
+    "scan.unavailable" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ports could not be scanned." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron escanear los puertos." } }
+      }
+    },
+    "scan.waiting" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Scanning local ports…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Escaneando puertos locales…" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}
