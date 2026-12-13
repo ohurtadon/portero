@@ -6,7 +6,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 
 | Milestone | Status |
 |---|---|
-| M0 · Repository bootstrap | Not started |
+| M0 · Repository bootstrap | In progress |
 | M1 · Core and CLI (design v0) | Not started |
 | M2 · Menu bar app (design v1) | Not started |
 | M3 · Manifest and trust (design v2) | Not started |
@@ -27,12 +27,12 @@ Update this table, and the task checkboxes, in the same pull request that comple
 
 Goal: an empty but complete workspace where CI checks every PR.
 
-- [ ] `Cargo.toml` workspace with `resolver = "2"`, shared `[workspace.package]` (`edition = "2021"` or newer, `license = "MIT OR Apache-2.0"`, `repository`), and shared `[workspace.lints]` (deny `unsafe_code` except where a crate opts in, `clippy::pedantic` as warn).
-- [ ] `rust-toolchain.toml` pinned to `stable` with `rustfmt` and `clippy`.
-- [ ] Empty crates under `crates/`: `portero-core`, `portero-manifest`, `portero-daemon`, `portero-cli` (binary `portero`), `portero-ffi`. Each with a one-line crate doc comment.
-- [ ] `.github/workflows/ci.yml`: on pull requests and pushes to `main`; jobs `fmt`, `clippy`, `test` on `macos-latest`, plus `test` on `ubuntu-latest` for `portero-core` and `portero-manifest`. Use `permissions: contents: read`. Pin actions to full commit SHAs.
-- [ ] `.github/dependabot.yml` for `cargo` and `github-actions`, weekly.
-- [ ] `.github/ISSUE_TEMPLATE/` with `bug.yml` and `feature.yml`, and `.github/pull_request_template.md` (what, why, how it was tested, design section touched).
+- [x] `Cargo.toml` workspace with `resolver = "3"`, shared `[workspace.package]` (`edition = "2024"`, `license = "MIT OR Apache-2.0"`, `repository`), and shared `[workspace.lints]` (deny `unsafe_code` except where a crate opts in, `clippy::pedantic` as warn).
+- [x] `rust-toolchain.toml` pinned to `stable` with `rustfmt` and `clippy`.
+- [x] Empty crates under `crates/`: `portero-core`, `portero-manifest`, `portero-daemon`, `portero-cli` (binary `portero`), `portero-ffi`. Each with a one-line crate doc comment.
+- [x] `.github/workflows/ci.yml`: on pull requests and pushes to `main`; jobs `fmt`, `clippy`, `test` on `macos-latest`, plus `test` on `ubuntu-latest` for `portero-core` and `portero-manifest`. Use `permissions: contents: read`. Pin actions to full commit SHAs.
+- [x] `.github/dependabot.yml` for `cargo` and `github-actions`, weekly.
+- [x] `.github/ISSUE_TEMPLATE/` with `bug.yml` and `feature.yml`, and `.github/pull_request_template.md` (what, why, how it was tested, design section touched).
 - [ ] After the first green CI run: add the CI jobs as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset).
 
 **Done when**: a PR with a trivial change runs every CI job and cannot be merged while one fails.

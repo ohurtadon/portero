@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/ohurtadon/portero"
+
+[workspace.lints.rust]
+# Denied everywhere; a crate that needs `unsafe` (portero-ffi) opts in with `#![allow(unsafe_code)]`
+# and documents every block with a `// SAFETY:` comment.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }

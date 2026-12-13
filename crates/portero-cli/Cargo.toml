@@ -1,0 +1,14 @@
+[package]
+name = "portero-cli"
+description = "The portero command-line interface."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "portero"
+path = "src/main.rs"
+
+[lints]
+workspace = true
