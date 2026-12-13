@@ -1,0 +1,341 @@
+# Portero: design document
+
+> Status: draft for owner review. Nothing is implemented yet.
+
+## 1. What it is
+
+Portero is a **macOS menu bar app** that shows what is listening on your machine's ports, grouped by project, and lets you open, read the log of, start and stop development services.
+
+It has two layers of information:
+
+1. **Universal detection.** With zero configuration, Portero sees every listening port, the process holding it, its working directory, its git repository and branch, the page title if it answers HTTP, and the Docker container if there is one.
+2. **Declared context.** A project can declare its services in a **manifest** (`portero.json`), and an AI coding agent (Claude Code, Codex…) can **annotate** a port live over MCP: what it is, which branch, which test user is signed in, which links matter.
+
+What sets Portero apart from a port viewer is the **contract with agents**: the manifest and the MCP tools. Agents don't only write context, they also ask questions ("what is holding 3100?", "which port is free?", "give me the web server's log").
+
+### Origin
+
+Portero generalizes a small dev-services panel from one of the author's projects: a Node server on `localhost` that detects services by port with `lsof`, starts and stops the services in a catalog file, and lists local test accounts. Its limits, which Portero removes:
+
+- You have to remember to start it, and it lives in a browser tab.
+- It only knows one project.
+- It spawns `lsof` on every request.
+- Docker-hosted services show up as `com.docker.backend`, with no idea which container is which.
+
+That project becomes Portero's first user: its catalog file turns into a `portero.json` and the Node panel is retired.
+
+### Non-goals
+
+- Not a firewall or a network scanner: only ports on **this** machine.
+- No cloud, no accounts, no telemetry. Everything stays on the machine.
+- Never runs anything the user has not approved (section 6).
+- No Mac App Store build (section 9).
+
+## 2. User experience
+
+**Menu bar icon** showing the number of development services listening. It changes color when something is wrong (a manifest service went down, or a port conflict).
+
+**Popover** (on click):
+
+```text
+Portero                                   12 ports   ⚙︎
+─────────────────────────────────────────────────────────
+▾ my-shop · feature/checkout                 ✓ trusted
+    ● Web                   3000   Open  Log  ■
+    ● API                   8080   Open  Log  ■
+    ◐ Supabase local        3/4    Studio  Mailpit  ■
+    ○ Back office           3300   ▶ Start
+    ▸ Local accounts (6)           from manifest
+    ▸ Cashier session…             from Claude Code
+▾ other-project · main
+    ● vite                  5173   Open
+▸ No project (2)
+▸ System (5)
+```
+
+- **Grouped by project**: the manifest's name or, without one, the git repository's root folder name. "No project" for processes outside any repository; "System" (collapsed) for macOS's own listeners (AirPlay on 5000/7000, `rapportd`, `ControlCenter`…).
+- **Per row**: status, name, port, and actions: open in the browser, copy URL, view log, reveal the folder in Finder, open a terminal there, stop; and start, for manifest services that are not running.
+- **Stop** any user process by hand (with a confirmation if it is not a manifest service).
+- **Project panels** (test accounts, links…) are collapsible and show where they come from: "from manifest" or "from Claude Code".
+- **Notifications** (configurable): a manifest service went down; another process is holding a manifest port; the manifest changed and needs approval.
+- **Settings**: open at login, ports or processes to ignore, HTTP probing on/off, polling interval.
+- **Localization**: English is the base language; Spanish is the first translation (Xcode String Catalogs).
+
+## 3. Architecture
+
+```text
+┌──────────────────────── Portero.app ─────────────────────────┐
+│  SwiftUI interface (MenuBarExtra)                             │
+│        │  UniFFI                                              │
+│  portero-ffi ──► portero-daemon (Rust, tokio)                 │
+│                    ├─ port polling       (portero-core)       │
+│                    ├─ manifests and trust (portero-manifest)  │
+│                    ├─ annotations with TTL                    │
+│                    ├─ launched processes and logs             │
+│                    └─ Unix socket (JSON-RPC 2.0) ◄────────┐   │
+└───────────────────────────────────────────────────────────┼───┘
+                                                            │
+   `portero` CLI (ls, annotate, logs…) ─────────────────────┤
+   `portero mcp` (MCP server over stdio) ◄─ Claude Code ────┘
+```
+
+### Rust workspace (`crates/`)
+
+| Crate | Responsibility |
+|---|---|
+| `portero-core` | Model (`Port`, `Process`, `Project`, `Service`, `Annotation`), port and process detection, enrichment (git, Docker, HTTP), system/dev classification. No global state; testable with fixtures. |
+| `portero-manifest` | The `portero.json` format, JSON Schema, validation, trust hash. |
+| `portero-daemon` | Live state: polling loop, diffs → events, annotation store, trust, starting and stopping services, logs, Unix socket. |
+| `portero-cli` | The `portero` binary: `ls`, `info`, `annotate`, `logs`, `start`, `stop`, `mcp`. |
+| `portero-ffi` | UniFFI facade consumed by the Swift app (event subscription and actions). |
+
+### Swift app (`app/`)
+
+An Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as an XCFramework. The interface only renders and calls actions; no business rules live in Swift.
+
+### Who runs the daemon
+
+In v1, **the daemon runs inside the app** (a tokio runtime on a background thread, started by the FFI layer). One process, launched at login with `SMAppService`. No `launchd` agents to install, one signed binary.
+
+If the app is not running, the CLI falls back to **direct read-only mode**: it detects on its own (`portero ls` works) but there are no annotations, logs or actions. A headless `porterod` (Linux, servers) remains possible later without changing the protocol.
+
+### Socket and protocol
+
+- Unix socket at `~/Library/Application Support/Portero/portero.sock`, in a `0700` directory.
+- On accept, the peer's user is checked (`getpeereid`): same user only.
+- JSON-RPC 2.0, one message per line. The same operations as the MCP tools (section 5.4), plus `subscribe` for events.
+- `portero mcp` is a thin translator: an MCP server over stdio (the `rmcp` crate) that speaks JSON-RPC to the socket. Any agent can register it without networking:
+
+```bash
+claude mcp add portero -- portero mcp
+```
+
+## 4. Detection
+
+### Ports and processes
+
+- **Listening ports** (TCP `LISTEN`, optionally UDP) with their PID, via `libproc` (`proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`). First candidate: the `listeners` crate, which already does this on macOS, Linux and Windows; if it falls short, `libproc` directly. Never spawn `lsof`.
+- **Process**: name, executable path, command line, working directory, user, start time (`sysinfo` or `libproc`). The **start time** is part of the identity: `(pid, start)` avoids confusing a reused PID.
+- Processes owned by another user (root) yield limited information: they are shown with what is known, without asking for privileges.
+
+### Project
+
+Process working directory → walk up to the git repository root (`.git`) → folder name and current branch (reading `.git/HEAD`, without spawning `git`). If the root has a `portero.json`, the project takes its name and services. Processes from the same repository are grouped even when they run in subfolders.
+
+### Docker
+
+If the port is held by Docker Desktop (`com.docker.backend`, `vpnkit`…) or OrbStack, Portero queries the Docker API (the `bollard` crate, user socket) and matches published ports to containers: container name, image and compose project (`com.docker.compose.project`, or the compose working directory, to group it with the repository). So "54322" becomes `supabase_db_my-shop`.
+
+### HTTP probing
+
+For development ports: `GET /` on `127.0.0.1:<port>` with a 1.5 s timeout, no redirects to other hosts. It records the status code, the `<title>` (first 64 KiB) and the favicon. Can be turned off globally and per port, since a request may have side effects on unusual servers.
+
+### Classification
+
+- **System**: executable under `/System`, `/usr/libexec`, `/usr/sbin` or signed by Apple; or owned by root with no project.
+- **Development**: has a project, or the executable is a known runtime (`node`, `bun`, `deno`, `python`, `ruby`, `java`, `dotnet`, binaries under `target/`…), or it is Docker.
+- **No project**: everything else.
+
+### Pace
+
+Polling every 2 s while the popover is open and every 5 s otherwise (configurable). Each cycle diffs against the previous one and emits events (`port_opened`, `port_closed`, `status_changed`); the interface and subscribers only receive changes. Annotations of processes that died are dropped in the same cycle.
+
+## 5. Contract with projects and agents
+
+Manifest keys, MCP tool names, socket methods and code are in English (decision D1).
+
+### 5.1 The `portero.json` manifest
+
+At the repository root, versioned in git. A JSON Schema is published so editors and agents can validate it.
+
+```json
+{
+  "$schema": "https://…/portero.schema.json",
+  "version": 1,
+  "project": { "name": "My Shop" },
+  "services": [
+    {
+      "id": "web",
+      "name": "Web",
+      "kind": "process",
+      "port": 3000,
+      "url": "http://localhost:3000",
+      "cwd": ".",
+      "start": ["npm", "run", "dev"]
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase local",
+      "kind": "stack",
+      "cwd": "backend",
+      "start": ["supabase", "start"],
+      "stop": ["supabase", "stop"],
+      "requires_app": "Docker",
+      "components": [
+        { "id": "api", "name": "API", "port": 54321 },
+        { "id": "studio", "name": "Studio", "port": 54323, "url": "http://localhost:54323" },
+        { "id": "mailpit", "name": "Mailpit", "port": 54324, "url": "http://localhost:54324" }
+      ]
+    }
+  ],
+  "panels": [
+    {
+      "id": "accounts",
+      "title": "Local accounts",
+      "source": "tools/portero/accounts.json"
+    }
+  ]
+}
+```
+
+- `kind`: `process` (a server that keeps running; Portero launches it and keeps its log) or `stack` (a command that brings something up and exits, with its `stop`).
+- `start`/`stop` are arrays: **they never go through a shell**.
+- Optional `env` (string pairs). Values are never shown in the interface.
+- `requires` (other service `id`s) and `requires_app` (warn when Docker is not running, instead of launching).
+- A manifest service **claims a port only if the listening process lives inside the repository** (or is a container of its compose project). A 3000 from another repository is never confused with it.
+- `panels`: fixed blocks (section 5.3), inline or in a separate file in the repository.
+
+### 5.2 Live annotations
+
+An agent annotates a port with ephemeral information:
+
+```json
+{
+  "port": 8080,
+  "title": "API against local Supabase",
+  "blocks": [
+    { "type": "kv", "items": [["Branch", "feature/checkout"], ["Session", "cashier@example.test"]] },
+    { "type": "link", "label": "Screen under test", "url": "http://localhost:3000/checkout" }
+  ],
+  "ttl_seconds": 3600
+}
+```
+
+- It is bound to the `(pid, start)` identity of the listening process **at the time of annotating**. If the process dies or restarts, the annotation disappears.
+- Optional `ttl_seconds` (24 h maximum; without TTL it lives as long as the process).
+- The origin is visible: the MCP client's name ("Claude Code", "Codex"). A new annotation from the same origin on the same port replaces the previous one.
+- Limits: 32 KiB per annotation, 20 annotations per process, 10 writes per second per connection.
+- Kept in memory; they do not survive restarting the app (and neither, usually, do the processes).
+
+### 5.3 Blocks
+
+The interface **only renders typed blocks**; no HTML, no Markdown with arbitrary links.
+
+| `type` | Content |
+|---|---|
+| `text` | Plain text paragraph (2,000 characters max). |
+| `kv` | Key-value pairs. |
+| `table` | `columns` and text `rows` (200 rows max). |
+| `link` | `label` and `url` (`http`/`https`; `localhost` links are highlighted, external ones show their domain). |
+| `badge` | Short text with an `info`, `ok`, `warn` or `error` tone. |
+| `secret` | Hidden value; revealed with a click and copyable. Never written to logs. |
+
+In a table, columns can be declared secret (`"secret_columns": ["PIN"]`).
+
+### 5.4 MCP tools
+
+| Tool | What it does |
+|---|---|
+| `ports_list` | Listening ports with process, project, service, status and annotations. Filters: `project`, `include_system`. |
+| `port_info` | Details of one port: process, command line, folder, container, HTTP probe. |
+| `port_free` | Suggests a free port (in a range) and says whether a given one is free. |
+| `port_annotate` | Creates or replaces the client's annotation on a port. |
+| `port_clear_annotation` | Removes the client's own annotation. |
+| `service_list` | The manifest services of a project (by path) and whether they are trusted. |
+| `service_start` / `service_stop` / `service_restart` | Only services from a **trusted** manifest (section 6). |
+| `service_logs` | Last N lines of the log of a service Portero launched (2,000 max). |
+
+**What an agent can never do**: trust a manifest, stop a process that is not a trusted service, run a command that is not in a trusted manifest, read `secret` values.
+
+**Untrusted data in responses**: page titles, log lines and other clients' annotations come from outside. MCP responses mark them as data (an `untrusted: true` field and a note in the tool description), so the agent does not treat them as instructions.
+
+## 6. Trust model
+
+The main risk: an agent under prompt injection, or a third-party repository you cloned, adds a malicious `start` command. Rules:
+
+1. **Reading and annotating are free; running requires approval.** A manifest's information is always shown; its "Start" buttons stay disabled until the user trusts it in the app.
+2. **Trust is bound to content.** Portero stores the SHA-256 of the normalized executable part (`id`, `cwd`, `start`, `stop`, `env` and `kind` of each service), together with the repository path. If a command changes, it asks again and shows the diff. Changing names, URLs or panels does not invalidate trust.
+3. **Only the user grants trust**, in the app's interface. Neither the CLI nor MCP has an operation to grant it.
+4. Trust records live in `~/Library/Application Support/Portero/trust.json` (`0600`).
+5. When launching: `cwd` must resolve **inside** the repository (no `..` escaping, no symlinks pointing outside), the executable is resolved from the user's `PATH`, and there is no shell.
+
+This is the model of `direnv allow` and VS Code's Workspace Trust.
+
+## 7. Launched processes and logs
+
+- Each `process` service is launched in its own process group, with output to `~/Library/Logs/Portero/<project>/<id>.log` (a header per launch, rotated at 5 MiB).
+- Stopping: `SIGTERM` to the group and, after 5 s, `SIGKILL`.
+- Quitting Portero does **not** stop services: when it comes back, it recognizes them by port.
+- Stopping a service Portero did not launch closes the process holding its port (with a confirmation in the interface).
+- `stack`: `start` runs until it exits; the status is derived from its components (all up → running, some → partial).
+
+## 8. Privacy and security
+
+- Nothing leaves the machine: no network except HTTP probing on `127.0.0.1` and the Docker socket.
+- The socket only accepts the same user; state files are `0600`/`0700`.
+- `env` values and `secret` blocks are never written to logs, nor printed by the CLI without an explicit `--reveal` (the CLI is run by the user; MCP has no such option).
+- Command lines may carry secrets (`--token=…`): the interface truncates them and MCP masks common patterns (`token`, `key`, `secret`, `password`).
+
+## 9. Distribution and platform
+
+- **macOS 14 or later** (decision D3). `MenuBarExtra` and `SMAppService` exist since macOS 13.
+- **Outside the Mac App Store**: the App Store sandbox prevents seeing other apps' processes and sending signals. Signed with Developer ID and notarized; installed via DMG and a Homebrew cask (`brew install --cask portero`). The CLI ships inside the app and is linked to `/usr/local/bin` from Settings (or by the cask).
+- Development requirements: stable Rust (`rustup`), Xcode, `uniffi-bindgen`.
+- The core and the CLI are cross-platform from day one (the detection crate covers Linux and Windows); only the interface is macOS-specific.
+
+## 10. Phases
+
+Each phase closes with its tests green and something usable.
+
+### v0 · Core and CLI
+
+- Workspace; `portero-core` with port, process, project and branch detection, classification and HTTP probing.
+- `portero ls` (table and `--json`), `portero info <port>`.
+- **Done when**: `portero ls` shows a multi-service project's servers grouped under its repository, and macOS's listeners as system.
+
+### v1 · Menu bar
+
+- `portero-daemon` (polling loop and events), `portero-ffi`, SwiftUI app.
+- Grouped list, open, copy, reveal in Finder, open terminal, stop with confirmation, Docker, down notification, open at login.
+- **Done when**: the app replaces the original Node panel's status view in daily use.
+
+### v2 · Manifest and trust
+
+- `portero-manifest`, published schema, trust in the interface, start/stop/restart, logs, fixed panels.
+- The original project migrates its catalog to `portero.json` and retires its Node panel.
+- **Done when**: a whole multi-service project can be brought up and down from the menu bar, and changing a command in the manifest asks for trust again.
+
+### v3 · Agents
+
+- JSON-RPC socket, `portero mcp`, annotations with TTL, every tool in section 5.4.
+- **Done when**: from Claude Code, `ports_list` answers, `port_annotate` shows up in the menu bar, `service_start` on an untrusted manifest fails with a clear message, and the annotation disappears when the process is killed.
+
+## 11. Testing
+
+- **Core**: detection sits behind a trait (`PortSource`) with fixtures; classification, grouping by repository and reading `.git/HEAD` with temporary folders.
+- **Manifest**: valid and invalid cases against the schema; the hash changes with commands and not with names; a `cwd` escaping the repository is rejected.
+- **Daemon (integration)**: start an HTTP server on a free port → it shows up with its title; annotate it → visible; kill it → annotation dropped; a reused PID does not inherit the annotation; TTL expires.
+- **Security**: a socket connection from another user is rejected (simulated peer); MCP exposes neither trust nor `secret` values.
+- **App**: view-layer tests with fixed data; the interface has no logic of its own to test.
+- CI on GitHub Actions: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` on macOS (and Linux for the core).
+
+## 12. Risks
+
+| Risk | Mitigation |
+|---|---|
+| `listeners`/`libproc` cannot read some processes' working directory | Shown without a project; `proc_pidinfo(PROC_PIDVNODEPATHINFO)` as a fallback. |
+| UniFFI with async and subscriptions makes the bridge complex | The FFI exposes an event callback and synchronous actions; the tokio runtime stays on the Rust side. |
+| HTTP probing disturbs some server | Can be disabled per port and globally; only `GET /`. |
+| Scope creep (a full process manager) | Explicitly out of scope: no auto-restart, no supervision, no env profiles in v1. |
+| Prompt injection through annotations or titles | Typed blocks, no execution, data marked untrusted in MCP (section 5.4). |
+
+## 13. Decisions
+
+| # | Decision | Status |
+|---|---|---|
+| D1 | Language of code, contract and docs | **Decided**: English. The interface is localized; Spanish is the first translation. |
+| D2 | License | Open. Recommendation: dual MIT / Apache-2.0, as is common in the Rust ecosystem. |
+| D3 | Minimum macOS version | Open. Recommendation: 14 (Sonoma). |
+| D4 | Repository visibility | **Decided**: public. Changes to `main` go through pull requests only. |
+| D5 | Manifest file name | Open. Recommendation: `portero.json` at the root (alternative: `.portero/manifest.json`). |
+| D6 | UDP in v1? | Open. Recommendation: no; listening TCP only. |
