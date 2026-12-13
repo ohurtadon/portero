@@ -130,8 +130,10 @@ For development ports: `GET /` on `127.0.0.1:<port>` with a 1.5 s timeout, no re
 
 ### Classification
 
+Evaluate the rules in the order below. The classifier takes process metadata, the resolved project, and a verified Apple signature flag when available.
+
 - **System**: executable under `/System`, `/usr/libexec`, `/usr/sbin` or signed by Apple; or owned by root with no project. In v1 this means the user's own macOS processes (`ControlCenter`, `rapportd`…), since root's listeners are not visible (section 4, Ports and processes).
-- **Development**: has a project, or the executable is a known runtime (`node`, `bun`, `deno`, `python`, `ruby`, `java`, `dotnet`, binaries under `target/`…), or it is Docker. Runtimes are matched case-insensitively on the process name and the executable's file name (the Command Line Tools Python reports itself as `Python`, inside `Python.app`).
+- **Development**: has a project, runs a binary under a `target/` directory, uses a known runtime (`node`, `bun`, `deno`, `python`, `ruby`, `java`, `dotnet`), or is a known Docker Desktop or OrbStack port holder (see Docker above). Match names case-insensitively against the process name and the executable's file name. Accept a Windows `.exe` suffix and versioned Python names such as `python3` and `python3.12`.
 - **No project**: everything else.
 
 ### Pace
