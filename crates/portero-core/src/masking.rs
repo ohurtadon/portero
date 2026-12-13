@@ -39,28 +39,28 @@ fn is_sensitive_name(name: &str) -> bool {
 }
 
 fn has_sensitive_word(component: &str) -> bool {
+    const NAMES: &[&[u8]] = &[b"token", b"key", b"secret", b"password", b"apikey"];
     let bytes = component.as_bytes();
-    let mut start = 0;
-    for index in 1..bytes.len() {
-        // Split both `apiKey` and `APIKey` at the start of `Key`.
-        let starts_word = bytes[index].is_ascii_uppercase()
-            && (bytes[index - 1].is_ascii_lowercase()
-                || bytes[index - 1].is_ascii_digit()
-                || bytes.get(index + 1).is_some_and(u8::is_ascii_lowercase));
-        if starts_word {
-            if is_sensitive_word(&component[start..index]) {
-                return true;
-            }
-            start = index;
-        }
-    }
-    is_sensitive_word(&component[start..])
+    (0..bytes.len())
+        .filter(|&start| is_word_boundary(bytes, start))
+        .any(|start| {
+            NAMES.iter().any(|name| {
+                let end = start + name.len();
+                bytes.get(start..end).is_some_and(|word| {
+                    word.eq_ignore_ascii_case(name) && is_word_boundary(bytes, end)
+                })
+            })
+        })
 }
 
-fn is_sensitive_word(word: &str) -> bool {
-    ["token", "key", "secret", "password", "apikey"]
-        .iter()
-        .any(|pattern| word.eq_ignore_ascii_case(pattern))
+fn is_word_boundary(bytes: &[u8], index: usize) -> bool {
+    // Recognize camel case around a sensitive name without splitting the name itself.
+    index == 0
+        || index == bytes.len()
+        || (bytes[index].is_ascii_uppercase()
+            && (bytes[index - 1].is_ascii_lowercase()
+                || bytes[index - 1].is_ascii_digit()
+                || bytes.get(index + 1).is_some_and(u8::is_ascii_lowercase)))
 }
 
 #[cfg(test)]
@@ -146,6 +146,27 @@ mod tests {
         assert_eq!(
             command.masked_arguments(),
             ["my-app", "--token", "[redacted]", "[redacted]", "--secret"]
+        );
+    }
+
+    #[test]
+    fn masks_mixed_case_names_without_splitting_them() {
+        let command = command(&[
+            "--APIkey=example-key",
+            "--passWord=example-password",
+            "--toKen",
+            "example-token",
+            "--clientSeCret=example-secret",
+        ]);
+        assert_eq!(
+            command.masked_arguments(),
+            [
+                "--APIkey=[redacted]",
+                "--passWord=[redacted]",
+                "--toKen",
+                "[redacted]",
+                "--clientSeCret=[redacted]",
+            ]
         );
     }
 
