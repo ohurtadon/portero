@@ -256,7 +256,7 @@ test("switchedBranch reads switch and checkout", () => {
   assert.equal(switchedBranch("switch", ["-c", "feature/x"]), "feature/x");
   assert.equal(switchedBranch("switch", ["main"]), "main");
   assert.equal(switchedBranch("switch", ["-"]), "");
-  assert.equal(switchedBranch("switch", ["--detach", "v1.0"]), "");
+  assert.equal(switchedBranch("switch", ["--detach", "v1.0"]), "(detached HEAD)");
   assert.equal(switchedBranch("checkout", ["-b", "fix/y", "origin/main"]), "fix/y");
   assert.equal(switchedBranch("checkout", ["main"]), "main");
   assert.equal(switchedBranch("checkout", ["--", "file.rs"]), null);
@@ -297,4 +297,33 @@ test("output redirections and here-strings are not reads", () => {
   allows("echo KEY=x > .env.example");
   allows("cat notes.txt > .env.local");
   allows("grep x <<< .env");
+});
+
+test("review: checkout of a file is not a branch switch", () => {
+  blocks("git checkout README.md && git commit -m x", "main");
+  blocks("git checkout src/lib.rs; git commit -m x", "main");
+  blocks("git checkout feature/x && git commit -m x", "main"); // cannot tell a branch from a file: stay safe
+  blocks("git checkout main && git commit -m x", "feature/x");
+  assert.equal(switchedBranch("checkout", ["README.md"]), null);
+});
+
+test("review: heredocs that a shell reads are analyzed", () => {
+  blocks("bash <<EOF\ngit push origin main\nEOF");
+  blocks("cat <<'EOF' | bash\ngit push origin main\nEOF");
+  blocks("sh -s <<EOF\ncat .env\nEOF");
+  blocks("env FOO=1 zsh <<EOF\ngit commit -m x\nEOF", "main");
+  allows("bash -c 'git status' <<EOF\ngit push origin main\nEOF");
+  allows("cat <<EOF > script.sh\ngit push origin main\nEOF");
+});
+
+test("review: a branch switch only carries over an && chain", () => {
+  blocks("git switch -c x; git commit -m x", "main");
+  blocks("git switch -c x || git commit -m x", "main");
+  blocks("(git switch -c x); git commit -m x", "main");
+  blocks("git switch -c x\ngit commit -m x", "main");
+  allows("git switch -c x && git add . && git commit -m x", "main");
+  // Unknown targets are guarded like main; a detached HEAD is not main.
+  blocks("git switch - && git commit -m x", "feature/x");
+  allows("git switch --detach v1 && git commit -m x", "main");
+  assert.deepEqual(segment("a && b; c || d | e").map((w) => w.before), ["", "&&", ";", "||", "|"]);
 });

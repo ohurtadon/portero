@@ -11,8 +11,9 @@
 // Scope: a rule only applies to commands that operate on THIS repository. The directory of each command
 // is resolved (leading `cd`, `git -C`, else the session cwd) and `gh --repo owner/name` is compared with
 // this repository's remote. When the target cannot be determined, the rule applies.
-// The branch is tracked across the segments of one command: `git switch -c x && git commit` commits on x.
-// Heredoc bodies are data, not commands, and are not analyzed.
+// The branch is tracked across the segments of one command: `git switch -c x && git commit` commits on x,
+// but after `;`, `||`, a pipe or a subshell the old branch still applies (the switch may have failed).
+// Heredoc bodies are data and are not analyzed, unless a shell reads them (`bash <<EOF`, `… | sh`).
 // Failure modes: input that is not valid JSON lets the command through with a warning (a malformed event
 // must not stall the work). A crash or a timeout of this script blocks the command, because settings.json
 // registers it with "onFailure": "block" (Claude Code 2.1.295 or later; older versions ignore the key).
@@ -23,15 +24,23 @@ import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const PROTECTED = ["main"];
+// The branch after a switch whose target cannot be told (`git switch -`): guarded like a protected one.
+const UNKNOWN = "(unknown branch)";
+const isProtected = (branch) => PROTECTED.includes(branch) || branch === UNKNOWN;
+// Interpreters that run what they read on stdin when called without -c.
+const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh"]);
 const READERS = new Set(["cat", "less", "more", "head", "tail", "bat", "nl", "tac", "source", ".", "xxd", "od", "strings", "grep", "rg", "awk", "sed", "cut", "sort", "uniq", "base64"]);
 const BUILD_DIRS = /^(target|\.build|build|DerivedData|node_modules)$/;
 
 // Splits a command into segments (at && || ; | & newlines and parentheses outside quotes)
-// and each segment into unquoted words. Heredoc bodies (`<<EOF` … `EOF`, `<<-EOF`, quoted delimiters)
-// are skipped: their text is input for a command, not something the shell runs.
-export function segment(command) {
+// and each segment into unquoted words. Each segment carries `before`: the operator that joined it to the
+// previous one ("&&", "||", ";", "|", "\n", "(", ")"…, "" for the first). Heredoc bodies (`<<EOF` … `EOF`,
+// `<<-EOF`, quoted delimiters) are skipped, since their text is input for a command; with
+// `keepHeredocs` they are analyzed as commands instead (for input that a shell will run).
+export function segment(command, { keepHeredocs = false } = {}) {
   const segments = [];
   let words = [];
+  let op = "";
   let current = "";
   let hasWord = false;
   let quote = null;
@@ -43,7 +52,11 @@ export function segment(command) {
   };
   const endSegment = () => {
     endWord();
-    if (words.length) segments.push(words);
+    if (words.length) {
+      Object.defineProperty(words, "before", { value: op, enumerable: false });
+      segments.push(words);
+      op = "";
+    }
     words = [];
   };
   // Reads a heredoc delimiter starting at `j` (after `<<` or `<<-`); returns [delimiter, next index].
@@ -99,7 +112,7 @@ export function segment(command) {
       const stripTabs = command[j] === "-";
       if (stripTabs) j++;
       const [delimiter, next] = readDelimiter(j);
-      if (delimiter) heredocs.push({ delimiter, stripTabs });
+      if (delimiter && !keepHeredocs) heredocs.push({ delimiter, stripTabs });
       i = next - 1;
       continue;
     }
@@ -120,12 +133,9 @@ export function segment(command) {
     } else if (c === " " || c === "\t") {
       endWord();
     } else if (c === "\n" || c === ";" || c === "&" || c === "|" || c === "(" || c === ")" || c === "`") {
-      if (c === "\n" && heredocs.length) {
-        endSegment();
-        i = skipBodies(i);
-        continue;
-      }
       endSegment();
+      op += c;
+      if (c === "\n" && heredocs.length) i = skipBodies(i);
     } else {
       current += c;
       hasWord = true;
@@ -232,9 +242,9 @@ function evalGit(args, where, ctx) {
 
   // Remember branch changes for the segments that follow in the same command.
   const switched = switchedBranch(sub, rest);
-  if (switched !== null) ctx.setBranch(dir, switched);
+  if (switched !== null) ctx.switchTo(dir, switched === "" ? UNKNOWN : switched);
 
-  if (sub === "commit" && PROTECTED.includes(branch)) {
+  if (sub === "commit" && isProtected(branch)) {
     return `Do not commit directly to "${branch}". ${flow(branch)}`;
   }
   if (sub === "push") {
@@ -259,7 +269,7 @@ function evalGit(args, where, ctx) {
       return "Do not force-push without --force-with-lease (it overwrites remote history unchecked). Use git push --force-with-lease origin <branch>.";
     }
   }
-  if (branch === "main" && (sub === "merge" || sub === "rebase" || (sub === "reset" && rest.includes("--hard")))) {
+  if (isProtected(branch) && (sub === "merge" || sub === "rebase" || (sub === "reset" && rest.includes("--hard")))) {
     return `Do not run git ${sub}${sub === "reset" ? " --hard" : ""} while on "main". Switch to a working branch first (git switch -c <type>/<topic>).`;
   }
   return null;
@@ -267,6 +277,8 @@ function evalGit(args, where, ctx) {
 
 // The branch a `git switch` / `git checkout` leaves checked out, "" when it cannot be told (for example
 // `git switch -`), or null when the command does not change branches (`git checkout -- file`).
+// `git checkout <name>` may restore a file instead of switching: it only counts as a switch when <name>
+// is a protected branch, the one case that matters for the rules; otherwise the branch is left as it was.
 export function switchedBranch(sub, rest) {
   if (sub !== "switch" && sub !== "checkout") return null;
   if (rest.includes("--")) return null;
@@ -277,10 +289,11 @@ export function switchedBranch(sub, rest) {
     if (eq) return rest[k].slice(eq.length + 1);
   }
   if (rest.includes("--orphan")) return rest[rest.indexOf("--orphan") + 1] ?? "";
-  if (rest.includes("--detach") || rest.includes("-d")) return "";
+  if (rest.includes("--detach") || rest.includes("-d")) return "(detached HEAD)";
   const positional = rest.filter((a) => !a.startsWith("-"));
-  if (positional.length !== 1) return sub === "switch" ? "" : null;
-  return positional[0] === "-" ? "" : positional[0];
+  if (sub === "checkout") return positional.length === 1 && PROTECTED.includes(positional[0]) ? positional[0] : null;
+  if (positional.length !== 1 || positional[0] === "-") return "";
+  return positional[0];
 }
 
 function evalGh(args, where, ctx) {
@@ -375,15 +388,33 @@ export function evaluate(command, options = {}) {
   // Branches switched earlier in this command, by repository top-level (or directory when unknown).
   const switched = options.switched ?? new Map();
   const keyOf = (dir) => topOf(dir) || dir;
+  // A switch to a working branch only counts for segments joined to it by "&&": after ";", "||", a pipe or
+  // a subshell the switch may have failed or not persisted, and the commit would land on the old branch.
+  // A switch to a protected or unknown branch counts at once, which is the safe direction.
+  let pending = null;
   const ctx = {
     branchOf: (dir) => (switched.has(keyOf(dir)) ? switched.get(keyOf(dir)) : readBranch(dir)),
-    setBranch: (dir, branch) => switched.set(keyOf(dir), branch),
+    switchTo: (dir, branch) => {
+      if (isProtected(branch)) switched.set(keyOf(dir), branch);
+      else pending = { key: keyOf(dir), branch };
+    },
     topOf,
     projectTop,
     projectRepo: options.projectRepo !== undefined ? options.projectRepo : defaultRepoOf(projectTop || cwd),
   };
   let where = { dir: cwd, unknown: false };
-  for (const words of segment(command)) {
+  let segments = segment(command);
+  // Heredoc bodies are data, unless a shell reads them (`bash <<EOF`, `cat <<EOF | sh`): then they are commands.
+  const feedsShell = segments.some((words) => {
+    const [cmd, ...args] = unwrap(words);
+    return SHELLS.has(cmd) && !args.some((a) => /^-[a-z]*c$/.test(a));
+  });
+  if (feedsShell) segments = segment(command, { keepHeredocs: true });
+  for (const words of segments) {
+    if (pending) {
+      if (words.before === "&&") switched.set(pending.key, pending.branch);
+      pending = null;
+    }
     const p = unwrap(words);
     if (!p.length) continue;
     const [cmd, ...args] = p;
