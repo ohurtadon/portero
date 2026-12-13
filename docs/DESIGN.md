@@ -142,6 +142,12 @@ Each snapshot builds on one listener scan. It retains every listener from the sc
 
 Callers can supply verified Apple signatures and choose whether to probe HTTP globally or skip specific ports. Probe only development listeners that can receive IPv4 loopback traffic and have a single possible owner at that endpoint in the scan. An ambiguous endpoint or a probe with no HTTP response leaves the listener visible without HTTP metadata.
 
+### CLI (v0)
+
+`portero ls` renders the local snapshot as a table with Git groups, branches when known, and a No project section. `--all` adds System. `--json` produces a document with `version: 1` and `projects`, `no_project`, and `system` arrays. Each project has `root`, `name`, `branch`, and `listeners`. Each listener reports `port`, `protocol`, `addresses`, `process_id`, `process_name`, `category`, and `http`. Unknown optional values are `null`, and the `system` array is empty without `--all`. The list includes HTTP status and title when available.
+
+`portero info <port>` reports every listener on that TCP port, including system listeners, with available process, masked arguments, folder, project, branch, and HTTP details. It only sends HTTP probes for the requested port and exits with an error if there is no matching listener.
+
 ### Pace
 
 Polling every 2 s while the popover is open and every 5 s otherwise (configurable). Each cycle diffs against the previous one and emits events (`port_opened`, `port_closed`, `status_changed`); the interface and subscribers only receive changes. Annotations of processes that died are dropped in the same cycle.
@@ -323,7 +329,7 @@ Each phase closes with its tests green and something usable.
 - **Daemon (integration)**: start an HTTP server on a free port → it shows up with its title; annotate it → visible; kill it → annotation dropped; a reused PID does not inherit the annotation; TTL expires.
 - **Security**: a socket connection from another user is rejected (simulated peer); MCP exposes neither trust nor `secret` values.
 - **App**: view-layer tests with fixed data; the interface has no logic of its own to test.
-- CI on GitHub Actions: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` on macOS (and Linux for the core).
+- CI on GitHub Actions: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` on macOS (and tests for the core, manifest, and CLI on Linux).
 
 ## 12. Risks
 

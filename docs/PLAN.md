@@ -7,7 +7,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 | Milestone | Status |
 |---|---|
 | M0 · Repository bootstrap | In progress |
-| M1 · Core and CLI (design v0) | In progress |
+| M1 · Core and CLI (design v0) | Complete |
 | M2 · Menu bar app (design v1) | Not started |
 | M3 · Manifest and trust (design v2) | Not started |
 | M4 · Agents: socket and MCP (design v3) | Not started |
@@ -17,7 +17,9 @@ Update this table, and the task checkboxes, in the same pull request that comple
 
 ## How to work
 
-- One milestone at a time, in order. Each milestone is split into pull requests of a reviewable size (one task group per PR is a good default); every PR targets `main`.
+- Finish one milestone before starting the next. Within each milestone, merge the PR blocks below in order unless a block is explicitly independent. Keep the existing deferral of the M0 ruleset change.
+- Open one PR per coherent deliverable against `main`. Include the code, tests, documentation, and CI changes needed to verify that deliverable together. Split a block if it becomes hard to review or changes a trust boundary that needs its own verification.
+- Name the PR block and its completed checklist items in the description. After local validation passes, open the PR ready for review, request Codex Code Review, and wait for the review of the current commit, as described in [`close-task`](../.claude/skills/close-task/SKILL.md).
 - A milestone is done only when its **Done when** list holds and CI is green.
 - If a task changes behavior described in the design, update `DESIGN.md` in the same PR.
 - Open decisions (design, section 13) are settled by the owner. When a task depends on one, ask before starting it.
@@ -56,11 +58,11 @@ Goal: `portero ls` is already useful on its own.
 - [x] Command-line masking for `token`, `key`, `secret`, `password` patterns (design, section 8), with tests.
 - [x] `snapshot()` that returns every listener enriched and grouped by project.
 
-### `portero-cli`
+### M1 CLI PR · List and inspect local listeners
 
-- [ ] `portero ls`: table grouped by project; `--json` with a versioned shape (`"version": 1`); `--all` to include system listeners.
-- [ ] `portero info <port>`: process, command line (masked), folder, project, probe result.
-- [ ] Integration test: start an HTTP server on a free port inside a temporary git repository, run the CLI, assert it is listed under that repository with its title.
+- [x] `portero ls`: table grouped by project; `--json` with a versioned shape (`"version": 1`); `--all` to include system listeners.
+- [x] `portero info <port>`: process, command line (masked), folder, project, probe result.
+- [x] Integration test: start an HTTP server on a free port inside a temporary Git repository and verify its group, branch, title, and port details with the compiled CLI. Run it in macOS and Linux CI.
 
 **Done when**: on the owner's machine, `portero ls` groups real dev servers by repository and branch and puts macOS's listeners under System; CI green on macOS and Linux.
 
@@ -68,26 +70,31 @@ Goal: `portero ls` is already useful on its own.
 
 Goal: the app replaces running `portero ls` by hand.
 
-### `portero-daemon`
+### M2.1 PR · Live snapshots and events
 
 - [ ] Polling loop on tokio (2 s with the popover open, 5 s closed), diffing snapshots into events (`port_opened`, `port_closed`, `status_changed`).
-- [ ] Docker enrichment with `bollard`: match published ports to containers, container name, image, compose project; group with the repository when the compose working directory is inside it. Graceful when Docker is not running.
-- [ ] Stop a process: `SIGTERM`, then `SIGKILL` after 5 s.
+- [ ] Verify event diffs and polling with fixture snapshots before wiring up the app.
 
-### `portero-ffi`
+### M2.2 PR · Read-only menu bar app
 
-- [ ] UniFFI interface: start/stop the daemon, a callback for events, synchronous actions (`open`, `stop`, `reveal`), current snapshot.
+- [ ] UniFFI interface: start/stop the daemon, a callback for events, and the current snapshot.
 - [ ] `scripts/build-xcframework.sh`: builds `aarch64-apple-darwin` and `x86_64-apple-darwin`, merges them, generates the Swift bindings and the XCFramework.
-
-### The app (`app/`)
-
 - [ ] Xcode project (decide in the PR: XcodeGen `project.yml` or a checked-in `.xcodeproj`), SwiftUI `MenuBarExtra` with `.window` style, `LSUIElement` so there is no Dock icon. Deployment target macOS 14 (decision D3).
-- [ ] Popover per the design mock: groups, rows, status, actions (open, copy URL, reveal in Finder, open terminal, stop with confirmation).
+- [ ] Popover per the design mock: groups, rows, and status.
 - [ ] Menu bar icon with the count of development listeners.
-- [ ] Notifications: a listener disappeared while the app was watching it (refined in M3 to manifest services).
-- [ ] Settings: open at login (`SMAppService`), ignored ports and processes, HTTP probing on/off, polling interval.
 - [ ] Localization with String Catalogs: English base, Spanish translation; no hard-coded strings.
 - [ ] Add the app build (`xcodebuild build`) to CI.
+
+### M2.3 PR · Listener actions and preferences
+
+- [ ] Stop a process: `SIGTERM`, then `SIGKILL` after 5 s.
+- [ ] Expose synchronous actions through UniFFI (`open`, `stop`, `reveal`) and add the popover actions (open, copy URL, reveal in Finder, open terminal, stop with confirmation).
+- [ ] Notifications: a listener disappeared while the app was watching it (refined in M3 to manifest services).
+- [ ] Settings: open at login (`SMAppService`), ignored ports and processes, HTTP probing on/off, polling interval.
+
+### M2.4 PR · Docker listener enrichment
+
+- [ ] Docker enrichment with `bollard`: match published ports to containers, container name, image, compose project; group with the repository when the compose working directory is inside it. Graceful when Docker is not running. Verify the grouped result through the menu bar.
 
 **Done when**: on the owner's machine, the menu bar shows every dev server of a real multi-project setup correctly grouped (Docker containers included), and stopping one from the app works.
 
@@ -95,25 +102,25 @@ Goal: the app replaces running `portero ls` by hand.
 
 Goal: projects declare their services, and the user can start them safely.
 
-### `portero-manifest`
+### M3.1 PR · Manifest format, validation, and trust hash
 
 - [ ] Rust types for `portero.json` (design, section 5.1) and the JSON Schema generated from them (for example with `schemars`), committed as `schema/portero.schema.json` and checked in CI to match the types.
 - [ ] Validation with clear errors (path, line if possible): unknown keys, duplicate ids, `cwd` escaping the repository (`..`, symlinks), empty `start`, a service or component `url` that is not `http`/`https`.
 - [ ] Trust hash: SHA-256 over the normalized executable part (`id`, `cwd`, `start`, `stop`, `env`, `kind`). Tests: the hash changes with commands and not with names, URLs or panels.
 
-### `portero-daemon`
+### M3.2 PR · Manifest discovery and trust in the app
 
 - [ ] Discover `portero.json` at each project root; reload on change.
 - [ ] Trust store at `~/Library/Application Support/Portero/trust.json` (`0600`), keyed by repository path and hash.
 - [ ] A manifest service claims a port only if the listening process is inside its repository (or a container of its compose project).
-- [ ] Start/stop/restart for `process` and `stack` services, no shell, own process group, logs at `~/Library/Logs/Portero/<project>/<id>.log` with a header per launch and rotation at 5 MiB; `requires` and `requires_app` checks.
-
-### The app
-
-- [ ] Manifest services, including stopped ones with "Start"; "Partial" status for stacks.
-- [ ] Trust flow: an untrusted manifest shows its information with disabled actions and a "Trust" button; when commands change, show the diff and ask again.
-- [ ] Log viewer for launched services.
+- [ ] Show manifest services and trust state in the app. An untrusted manifest shows its information and a "Trust" button. When commands change, show the diff and ask again.
 - [ ] Fixed panels rendered as typed blocks (design, section 5.3), `secret` hidden until clicked.
+
+### M3.3 PR · Trusted service execution and logs
+
+- [ ] Start/stop/restart for trusted `process` and `stack` services, no shell, own process group, logs at `~/Library/Logs/Portero/<project>/<id>.log` with a header per launch and rotation at 5 MiB; `requires` and `requires_app` checks.
+- [ ] Add service actions in the app, including "Start" for stopped services and "Partial" for stacks. Disable actions while a manifest is untrusted or its commands need approval again.
+- [ ] Log viewer for launched services.
 
 **Done when**: a multi-service project can be brought up and down entirely from the menu bar; editing a command in its `portero.json` disables its actions until trusted again.
 
@@ -121,9 +128,15 @@ Goal: projects declare their services, and the user can start them safely.
 
 Goal: coding agents can ask Portero what is running and add context.
 
+### M4.1 PR · Authenticated local socket and CLI
+
 - [ ] Unix socket at `~/Library/Application Support/Portero/portero.sock` in a `0700` directory; reject peers with a different uid (`getpeereid`); JSON-RPC 2.0, one message per line; `subscribe` for events.
+- [ ] CLI talks to the socket when the app is running and falls back to direct read-only mode otherwise. Add `portero logs` and `portero start|stop`, with the daemon enforcing existing trust checks.
+
+### M4.2 PR · Agent tools and annotations end to end
+
 - [ ] Annotation store: bound to `ProcessId`, optional TTL (24 h max), one per origin and port, size and rate limits (design, section 5.2); dropped when the process dies.
-- [ ] CLI talks to the socket when the app is running and falls back to direct read-only mode otherwise; `portero annotate`, `portero logs`, `portero start|stop`.
+- [ ] Add `portero annotate` over the socket.
 - [ ] `portero mcp`: MCP server over stdio with `rmcp`, translating to the socket; every tool in design section 5.4; untrusted fields marked; no tool can grant trust or read secrets.
 - [ ] App shows annotations with their origin ("from Claude Code").
 - [ ] Docs: `docs/AGENTS_INTEGRATION.md` explaining how to register Portero in Claude Code, Codex and other MCP clients, and a `portero.json` guide.
@@ -136,11 +149,20 @@ Goal: coding agents can ask Portero what is running and add context.
 Goal: anyone can install Portero.
 
 - [ ] Owner decision: Apple Developer Program account for Developer ID signing and notarization.
+
+### M5.1 PR · Signed release artifacts
+
 - [ ] Release workflow on tags (`v*`): build the universal app, sign, notarize, staple, DMG, GitHub Release with checksums.
+
+### M5.2 PR · Installation and quick start
+
 - [ ] Homebrew cask (own tap first).
 - [ ] CLI install from the app's Settings (symlink to `/usr/local/bin`) and from the cask.
-- [ ] Publish crates to crates.io if useful (`portero-core`, `portero-manifest`), reserving the names early.
 - [ ] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples.
 - [ ] README with screenshots, install instructions and a quick start.
+
+### M5.3 optional PR · Rust crate publication
+
+- [ ] Publish crates to crates.io if useful (`portero-core`, `portero-manifest`), reserving the names early. This block is independent of Homebrew and the app release.
 
 **Done when**: a clean Mac installs Portero from Homebrew, it opens without Gatekeeper warnings, and the quick start works as written.
