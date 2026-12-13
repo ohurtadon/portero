@@ -80,7 +80,7 @@ Goal: the app replaces running `portero ls` by hand.
 
 ### The app (`app/`)
 
-- [ ] Xcode project (decide in the PR: XcodeGen `project.yml` or a checked-in `.xcodeproj`), SwiftUI `MenuBarExtra` with `.window` style, `LSUIElement` so there is no Dock icon. macOS minimum per decision D3.
+- [ ] Xcode project (decide in the PR: XcodeGen `project.yml` or a checked-in `.xcodeproj`), SwiftUI `MenuBarExtra` with `.window` style, `LSUIElement` so there is no Dock icon. Deployment target macOS 14 (decision D3).
 - [ ] Popover per the design mock: groups, rows, status, actions (open, copy URL, reveal in Finder, open terminal, stop with confirmation).
 - [ ] Menu bar icon with the count of development listeners.
 - [ ] Notifications: a listener disappeared while the app was watching it (refined in M3 to manifest services).

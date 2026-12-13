@@ -1,6 +1,6 @@
 # Portero: design document
 
-> Status: draft for owner review. Nothing is implemented yet.
+> Status: every decision in section 13 is settled. Nothing is implemented yet.
 
 ## 1. What it is
 
@@ -112,7 +112,7 @@ claude mcp add portero -- portero mcp
 
 ### Ports and processes
 
-- **Listening ports** (TCP `LISTEN`, optionally UDP) with their PID, via `libproc` (`proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`). First candidate: the `listeners` crate, which already does this on macOS, Linux and Windows; if it falls short, `libproc` directly. Never spawn `lsof`.
+- **Listening ports** (TCP `LISTEN` only in v1; UDP is out of scope, decision D6) with their PID, via `libproc` (`proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`). First candidate: the `listeners` crate, which already does this on macOS, Linux and Windows; if it falls short, `libproc` directly. Never spawn `lsof`.
 - **Process**: name, executable path, command line, working directory, user, start time (`sysinfo` or `libproc`). The **start time** is part of the identity: `(pid, start)` avoids confusing a reused PID.
 - Processes owned by another user (root) yield limited information: they are shown with what is known, without asking for privileges.
 
@@ -332,7 +332,7 @@ Each phase closes with its tests green and something usable.
 |---|---|---|
 | D1 | Language of code, contract and docs | **Decided**: English. The interface is localized; Spanish is the first translation. |
 | D2 | License | **Decided**: dual MIT / Apache-2.0, as is common in the Rust ecosystem. Crates declare `license = "MIT OR Apache-2.0"`. |
-| D3 | Minimum macOS version | Open. Recommendation: 14 (Sonoma). |
+| D3 | Minimum macOS version | **Decided**: macOS 14 (Sonoma). |
 | D4 | Repository visibility | **Decided**: public. Changes to `main` go through pull requests only. |
-| D5 | Manifest file name | Open. Recommendation: `portero.json` at the root (alternative: `.portero/manifest.json`). |
-| D6 | UDP in v1? | Open. Recommendation: no; listening TCP only. |
+| D5 | Manifest file name | **Decided**: `portero.json` at the repository root. |
+| D6 | UDP in v1? | **Decided**: no; v1 detects listening TCP only. |
