@@ -136,6 +136,12 @@ Evaluate the rules in the order below. The classifier takes process metadata, th
 - **Development**: has a project, runs a binary under a `target/` directory, uses a known runtime (`node`, `bun`, `deno`, `python`, `ruby`, `java`, `dotnet`), or is a known Docker Desktop or OrbStack port holder (see Docker above). Match names case-insensitively against the process name and the executable's file name. Accept a Windows `.exe` suffix and versioned Python names such as `python3` and `python3.12`.
 - **No project**: everything else.
 
+### Snapshot
+
+Each snapshot builds on one listener scan. It retains every listener from the scan and enriches it with the process metadata available for its full identity, using masked command arguments. Group development listeners by repository root, even when multiple projects have the same folder name. Keep development listeners without a Git project and other ungrouped listeners in No project, and keep system listeners in System.
+
+Callers can supply verified Apple signatures and choose whether to probe HTTP globally or skip specific ports. Probe only development listeners that can receive IPv4 loopback traffic and have a single possible owner at that endpoint in the scan. An ambiguous endpoint or a probe with no HTTP response leaves the listener visible without HTTP metadata.
+
 ### Pace
 
 Polling every 2 s while the popover is open and every 5 s otherwise (configurable). Each cycle diffs against the previous one and emits events (`port_opened`, `port_closed`, `status_changed`); the interface and subscribers only receive changes. Annotations of processes that died are dropped in the same cycle.

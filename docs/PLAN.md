@@ -54,7 +54,7 @@ Goal: `portero ls` is already useful on its own.
 - [x] Classification rules (design, section 4), each covered by a test.
 - [x] HTTP probe behind a trait: `GET /` on `127.0.0.1`, 1.5 s timeout, no cross-host redirects, `<title>` from the first 64 KiB. Uses the blocking `ureq` client.
 - [x] Command-line masking for `token`, `key`, `secret`, `password` patterns (design, section 8), with tests.
-- [ ] `snapshot()` that returns every listener enriched and grouped by project.
+- [x] `snapshot()` that returns every listener enriched and grouped by project.
 
 ### `portero-cli`
 
