@@ -48,8 +48,8 @@ Goal: `portero ls` is already useful on its own.
 
 ### `portero-core`
 
-- [ ] Model types: `Listener` (port, protocol, address), `ProcessInfo` (pid, start time, name, executable, command line, cwd, uid), `ProcessId = (pid, start)`, `Project` (root, name, branch), `Category` (`System`, `Development`, `NoProject`). `serde` on all of them.
-- [ ] `PortSource` trait with the macOS implementation and a fixture implementation for tests.
+- [x] Model types: `Listener` (port, protocol, addresses: IPv4 and IPv6 of one port are one listener), `ProcessInfo` (pid, start time, name, executable, command line, cwd, uid), `ProcessId = (pid, start)`, `Project` (root, name, branch), `Category` (`System`, `Development`, `NoProject`). `serde` on all of them.
+- [x] `PortSource` trait with the system implementation (`listeners` + `sysinfo`, macOS and Linux) and a fixture implementation for tests.
 - [ ] Project resolution: walk up from `cwd` to the git root; branch from `.git/HEAD` (handle detached HEAD and worktrees, where `.git` is a file).
 - [ ] Classification rules (design, section 4), each covered by a test.
 - [ ] HTTP probe behind a trait: `GET /` on `127.0.0.1`, 1.5 s timeout, no cross-host redirects, `<title>` from the first 64 KiB. Decide the HTTP client in the PR (a small blocking client keeps `portero-core` free of an async runtime).

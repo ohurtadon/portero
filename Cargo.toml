@@ -8,6 +8,13 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ohurtadon/portero"
 
+[workspace.dependencies]
+listeners = "0.6.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+thiserror = "2"
+
 [workspace.lints.rust]
 # Denied everywhere; a crate that needs `unsafe` (portero-ffi) opts in with `#![allow(unsafe_code)]`
 # and documents every block with a `// SAFETY:` comment.
