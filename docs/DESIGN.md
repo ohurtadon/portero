@@ -112,9 +112,9 @@ claude mcp add portero -- portero mcp
 
 ### Ports and processes
 
-- **Listening ports** (TCP `LISTEN` only in v1; UDP is out of scope, decision D6) with their PID, via `libproc` (`proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`). First candidate: the `listeners` crate, which already does this on macOS, Linux and Windows; if it falls short, `libproc` directly. Never spawn `lsof`.
-- **Process**: name, executable path, command line, working directory, user, start time (`sysinfo` or `libproc`). The **start time** is part of the identity: `(pid, start)` avoids confusing a reused PID.
-- Processes owned by another user (root) yield limited information: they are shown with what is known, without asking for privileges.
+- **Listening ports** (TCP `LISTEN` only in v1; UDP is out of scope, decision D6) with their PID, via the `listeners` crate (on macOS it walks `proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`; it also covers Linux and Windows). It returns every socket, so Portero keeps TCP sockets in `LISTEN` and groups the IPv4 and IPv6 entries of a port. One full scan costs about 2 ms. Never spawn `lsof`.
+- **Process**: name, executable path, command line, working directory, user, start time, read with `sysinfo`. The **start time** is part of the identity: `(pid, start)` avoids confusing a reused PID. Seconds are enough: macOS hands out PIDs sequentially, so a PID is not reused within the same second.
+- Without privileges, the sockets of processes owned by another user (root) cannot be read, so v1 does not list them; they would fall under System anyway. Portero never asks for privileges. If they are ever needed, the `net.inet.tcp.pcblist_n` sysctl (what `netstat` reads) lists them.
 
 ### Project
 

@@ -7,7 +7,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 | Milestone | Status |
 |---|---|
 | M0 · Repository bootstrap | In progress |
-| M1 · Core and CLI (design v0) | Not started |
+| M1 · Core and CLI (design v0) | In progress |
 | M2 · Menu bar app (design v1) | Not started |
 | M3 · Manifest and trust (design v2) | Not started |
 | M4 · Agents: socket and MCP (design v3) | Not started |
@@ -43,7 +43,7 @@ Goal: `portero ls` is already useful on its own.
 
 ### Spike first
 
-- [ ] Small spike (throwaway branch, findings written into the PR description): does the `listeners` crate give PID for every listening TCP socket on macOS, including Docker Desktop's? Can `sysinfo`/`libproc` read the working directory and start time of same-user processes? Measure the cost of one full scan. The answer decides between `listeners` and direct `libproc` (design, section 4).
+- [x] Small spike (throwaway branch, findings written into the PR description): does the `listeners` crate give PID for every listening TCP socket on macOS, including Docker Desktop's? Can `sysinfo`/`libproc` read the working directory and start time of same-user processes? Measure the cost of one full scan. The answer decides between `listeners` and direct `libproc` (design, section 4). **Result**: `listeners` + `sysinfo`, no `libproc` (see the spike PR).
 
 ### `portero-core`
 
