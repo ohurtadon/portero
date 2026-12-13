@@ -126,7 +126,7 @@ If the port is held by Docker Desktop (`com.docker.backend`, `vpnkit`…) or Orb
 
 ### HTTP probing
 
-For development ports: `GET /` on `127.0.0.1:<port>` with a 1.5 s timeout, no redirects to other hosts. It records the status code, the `<title>` (first 64 KiB) and the favicon. Can be turned off globally and per port, since a request may have side effects on unusual servers.
+For development ports, start with `GET /` on `127.0.0.1:<port>`. The blocking `ureq` client uses no proxy. Follow up to three redirects on the same HTTP origin, with one 1.5 s timeout for the entire probe. Record the last HTTP status code, the HTML title, and any same-origin favicon URL declared in the first 64 KiB of the body. Do not fetch the favicon. Probing can be turned off globally and per port, since a request may have side effects on unusual servers.
 
 ### Classification
 
@@ -325,7 +325,7 @@ Each phase closes with its tests green and something usable.
 |---|---|
 | `sysinfo` cannot read some processes' working directory | Shown without a project. A direct `proc_pidinfo(PROC_PIDVNODEPATHINFO)` call is a possible fallback (not tested). |
 | UniFFI with async and subscriptions makes the bridge complex | The FFI exposes an event callback and synchronous actions; the tokio runtime stays on the Rust side. |
-| HTTP probing disturbs some server | Can be disabled per port and globally; only `GET /`. |
+| HTTP probing disturbs some server | Can be disabled per port and globally. Starts with `GET /` and follows only same-origin redirects. |
 | Scope creep (a full process manager) | Explicitly out of scope: no auto-restart, no supervision, no env profiles in v1. |
 | Prompt injection through annotations or titles | Typed blocks, no execution, data marked untrusted in MCP (section 5.4). |
 
