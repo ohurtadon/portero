@@ -8,6 +8,7 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 *.xcframework
+/app/Generated/
 
 # Local notes, never committed
 *.local.md

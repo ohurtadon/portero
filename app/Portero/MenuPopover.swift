@@ -1,0 +1,159 @@
+import AppKit
+import SwiftUI
+
+struct MenuPopover: View {
+    let state: MenuState
+    @State private var showsSystem = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider()
+            content
+            Divider()
+            Button("action.quit") { NSApplication.shared.terminate(nil) }
+                .controlSize(.small)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+        }
+        .frame(width: 408)
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "network")
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("menu.title")
+                    .font(.headline)
+                if state.scanFailed, state.snapshot != nil {
+                    Text("scan.stale")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(16)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let snapshot = state.snapshot {
+            if snapshot.projects.isEmpty && snapshot.noProject.isEmpty && snapshot.system.isEmpty {
+                message("empty.ports", symbol: "network")
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(snapshot.projects, id: \.root) { group in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(verbatim: group.name)
+                                        .font(.subheadline.weight(.semibold))
+                                    if let branch = group.branch {
+                                        Text(verbatim: branch)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                rows(group.rows)
+                            }
+                            .help(Text(verbatim: group.root))
+                        }
+                        if !snapshot.noProject.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("group.no-project")
+                                    .font(.subheadline.weight(.semibold))
+                                rows(snapshot.noProject)
+                            }
+                        }
+                        if !snapshot.system.isEmpty {
+                            DisclosureGroup(isExpanded: $showsSystem) {
+                                rows(snapshot.system)
+                                    .padding(.top, 6)
+                            } label: {
+                                HStack {
+                                    Text("group.system")
+                                        .font(.subheadline.weight(.semibold))
+                                    Text(verbatim: snapshot.system.count.formatted())
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 420)
+            }
+        } else if state.scanFailed {
+            message("scan.unavailable", symbol: "exclamationmark.circle")
+        } else {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("scan.waiting")
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+    }
+
+    private func message(_ key: LocalizedStringKey, symbol: String) -> some View {
+        Label { Text(key) } icon: { Image(systemName: symbol) }
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+    }
+
+    private func rows(_ entries: [PortRow]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(entries, id: \.id) { row in
+                ListenerRow(row: row)
+            }
+        }
+    }
+}
+
+private struct ListenerRow: View {
+    let row: PortRow
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: String(row.port))
+                .font(.system(.callout, design: .monospaced).weight(.medium))
+                .frame(width: 54, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                if let name = row.processName {
+                    Text(verbatim: name)
+                } else {
+                    Text("row.unknown-process")
+                }
+                if let title = row.httpTitle {
+                    Text(verbatim: title)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(Text(verbatim: title))
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let status = row.httpStatus {
+                HStack(spacing: 3) {
+                    Text("row.http")
+                    Text(verbatim: String(status)).monospacedDigit()
+                }
+                .foregroundStyle(status >= 400 ? Color.orange : Color.secondary)
+            } else {
+                Text("row.listening")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .font(.caption)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}

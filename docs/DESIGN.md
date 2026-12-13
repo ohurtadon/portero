@@ -1,6 +1,6 @@
 # Portero: design document
 
-> Status: every decision in section 13 is settled. Nothing is implemented yet.
+> Status: implementation progress is tracked in [the development plan](PLAN.md).
 
 ## 1. What it is
 
@@ -89,7 +89,7 @@ Portero                                   12 ports   ⚙︎
 
 ### Swift app (`app/`)
 
-An Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as an XCFramework. The interface only renders and calls actions; no business rules live in Swift.
+A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as a static XCFramework for Apple silicon and Intel. `LSUIElement` keeps it out of the Dock. The read-only popover renders live snapshots and observes its native window to update the daemon's polling cadence. Swift dispatches the state callback to the main actor. Process arguments are omitted from the menu records.
 
 ### Who runs the daemon
 
@@ -295,7 +295,7 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 
 - **macOS 14 or later** (decision D3). `MenuBarExtra` and `SMAppService` exist since macOS 13.
 - **Outside the Mac App Store**: the App Store sandbox prevents seeing other apps' processes and sending signals. Signed with Developer ID and notarized; installed via DMG and a Homebrew cask (`brew install --cask portero`). The CLI ships inside the app and is linked to `/usr/local/bin` from Settings (or by the cask).
-- Development requirements: stable Rust (`rustup`), Xcode, `uniffi-bindgen`.
+- Development requirements: stable Rust (`rustup`) with the macOS targets and full Xcode. The XCFramework script runs the Swift bindings generator from the workspace's locked UniFFI version.
 - The core and the CLI are cross-platform from day one (the detection crate covers Linux and Windows); only the interface is macOS-specific.
 
 ## 10. Phases
@@ -331,7 +331,7 @@ Each phase closes with its tests green and something usable.
 - **Daemon (integration)**: start an HTTP server on a free port → it shows up with its title; annotate it → visible; kill it → annotation dropped; a reused PID does not inherit the annotation; TTL expires.
 - **Security**: a socket connection from another user is rejected (simulated peer); MCP exposes neither trust nor `secret` values.
 - **App**: view-layer tests with fixed data; the interface has no logic of its own to test.
-- CI on GitHub Actions: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` on macOS (and tests for the core, manifest, CLI, and daemon on Linux).
+- CI on GitHub Actions: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` and the Xcode build on macOS (and tests for the core, manifest, CLI, and daemon on Linux).
 
 ## 12. Risks
 
