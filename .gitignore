@@ -1,0 +1,13 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Xcode y Swift
+.build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcframework
+
+# macOS
+.DS_Store
