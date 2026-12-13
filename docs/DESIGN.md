@@ -334,7 +334,7 @@ Each phase closes with its tests green and something usable.
 | # | Decision | Status |
 |---|---|---|
 | D1 | Language of code, contract and docs | **Decided**: English. The interface is localized; Spanish is the first translation. |
-| D2 | License | Open. Recommendation: dual MIT / Apache-2.0, as is common in the Rust ecosystem. |
+| D2 | License | **Decided**: dual MIT / Apache-2.0, as is common in the Rust ecosystem. Crates declare `license = "MIT OR Apache-2.0"`. |
 | D3 | Minimum macOS version | Open. Recommendation: 14 (Sonoma). |
 | D4 | Repository visibility | **Decided**: public. Changes to `main` go through pull requests only. |
 | D5 | Manifest file name | Open. Recommendation: `portero.json` at the root (alternative: `.portero/manifest.json`). |

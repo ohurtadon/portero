@@ -16,6 +16,10 @@ Thanks for your interest in Portero. The project is in its design phase; the bes
 - User-facing strings are localized; never hard-code them.
 - Before opening a pull request: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test`.
 
+## License
+
+Portero is dual licensed under MIT and Apache-2.0. By submitting a pull request, you agree that your contribution is licensed under both, as stated in the [README](README.md#license).
+
 ## Security
 
 Do not report vulnerabilities in public issues. See [`SECURITY.md`](SECURITY.md).
