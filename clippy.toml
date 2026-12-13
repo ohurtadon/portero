@@ -1,0 +1,2 @@
+# Proper names clippy::doc_markdown should accept without backticks; ".." keeps the defaults.
+doc-valid-idents = ["UniFFI", "SwiftUI", ".."]

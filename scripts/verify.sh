@@ -38,7 +38,7 @@ areas_of() {
   while IFS= read -r path; do
     [ -n "$path" ] || continue
     case "$path" in
-      Cargo.toml|Cargo.lock|rust-toolchain.toml|crates/*) add rust ;;
+      Cargo.toml|Cargo.lock|rust-toolchain.toml|clippy.toml|crates/*) add rust ;;
     esac
     case "$path" in
       app/*|crates/portero-ffi/*|scripts/build-xcframework.sh) add app ;;

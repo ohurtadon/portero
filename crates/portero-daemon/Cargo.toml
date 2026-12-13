@@ -1,0 +1,10 @@
+[package]
+name = "portero-daemon"
+description = "Portero's live state: polling, events, annotations, trust and launched services."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
