@@ -8,7 +8,7 @@ Portero is a **macOS menu bar app** that shows what is listening on your machine
 
 It has two layers of information:
 
-1. **Universal detection.** With zero configuration, Portero sees every listening port, the process holding it, its working directory, its git repository and branch, the page title if it answers HTTP, and the Docker container if there is one.
+1. **Universal detection.** With zero configuration, Portero sees every listening port of your user's processes, the process holding it, its working directory, its git repository and branch, the page title if it answers HTTP, and the Docker container if there is one.
 2. **Declared context.** A project can declare its services in a **manifest** (`portero.json`), and an AI coding agent (Claude Code, Codex…) can **annotate** a port live over MCP: what it is, which branch, which test user is signed in, which links matter.
 
 What sets Portero apart from a port viewer is the **contract with agents**: the manifest and the MCP tools. Agents don't only write context, they also ask questions ("what is holding 3000?", "which port is free?", "give me the web server's log").
@@ -112,9 +112,9 @@ claude mcp add portero -- portero mcp
 
 ### Ports and processes
 
-- **Listening ports** (TCP `LISTEN` only in v1; UDP is out of scope, decision D6) with their PID, via the `listeners` crate (on macOS it walks `proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`; it also covers Linux and Windows). It returns every socket, so Portero keeps TCP sockets in `LISTEN` and groups the IPv4 and IPv6 entries of a port. One full scan costs about 2 ms. Never spawn `lsof`.
-- **Process**: name, executable path, command line, working directory, user, start time, read with `sysinfo`. The **start time** is part of the identity: `(pid, start)` avoids confusing a reused PID. Seconds are enough: macOS hands out PIDs sequentially, so a PID is not reused within the same second.
-- Without privileges, the sockets of processes owned by another user (root) cannot be read, so v1 does not list them; they would fall under System anyway. Portero never asks for privileges. If they are ever needed, the `net.inet.tcp.pcblist_n` sysctl (what `netstat` reads) lists them.
+- **Listening ports** (TCP `LISTEN` only in v1; UDP is out of scope, decision D6) with their PID, via the `listeners` crate (on macOS, per its source, it walks `proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`; it also covers Linux and Windows). It returns every socket, so Portero keeps TCP sockets in `LISTEN` and groups the IPv4 and IPv6 entries of a port. One full scan costs about 2 ms. Never spawn `lsof`.
+- **Process**: name, executable path, command line, working directory, user, start time, read with `sysinfo`. The **start time** is part of the identity: `(pid, start)` avoids confusing a reused PID. The identity uses the start time in seconds: macOS hands out PIDs sequentially (wrapping at 99,999), so in practice a PID is not reused within the same second.
+- Without privileges, the sockets of processes owned by another user cannot be read (in the spike, root's `launchd` listener was the one missing), so v1 does not list them; they would fall under System anyway. Portero never asks for privileges. If they are ever needed, the `net.inet.tcp.pcblist_n` sysctl that `netstat` reads is a candidate (not tested).
 
 ### Project
 
@@ -130,8 +130,8 @@ For development ports: `GET /` on `127.0.0.1:<port>` with a 1.5 s timeout, no re
 
 ### Classification
 
-- **System**: executable under `/System`, `/usr/libexec`, `/usr/sbin` or signed by Apple; or owned by root with no project.
-- **Development**: has a project, or the executable is a known runtime (`node`, `bun`, `deno`, `python`, `ruby`, `java`, `dotnet`, binaries under `target/`…), or it is Docker.
+- **System**: executable under `/System`, `/usr/libexec`, `/usr/sbin` or signed by Apple; or owned by root with no project. In v1 this means the user's own macOS processes (`ControlCenter`, `rapportd`…), since root's listeners are not visible (section 4, Ports and processes).
+- **Development**: has a project, or the executable is a known runtime (`node`, `bun`, `deno`, `python`, `ruby`, `java`, `dotnet`, binaries under `target/`…), or it is Docker. Runtimes are matched case-insensitively on the process name and the executable's file name (the Command Line Tools Python reports itself as `Python`, inside `Python.app`).
 - **No project**: everything else.
 
 ### Pace
@@ -321,7 +321,7 @@ Each phase closes with its tests green and something usable.
 
 | Risk | Mitigation |
 |---|---|
-| `listeners`/`libproc` cannot read some processes' working directory | Shown without a project; `proc_pidinfo(PROC_PIDVNODEPATHINFO)` as a fallback. |
+| `sysinfo` cannot read some processes' working directory | Shown without a project. A direct `proc_pidinfo(PROC_PIDVNODEPATHINFO)` call is a possible fallback (not tested). |
 | UniFFI with async and subscriptions makes the bridge complex | The FFI exposes an event callback and synchronous actions; the tokio runtime stays on the Rust side. |
 | HTTP probing disturbs some server | Can be disabled per port and globally; only `GET /`. |
 | Scope creep (a full process manager) | Explicitly out of scope: no auto-restart, no supervision, no env profiles in v1. |

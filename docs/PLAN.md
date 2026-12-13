@@ -43,7 +43,7 @@ Goal: `portero ls` is already useful on its own.
 
 ### Spike first
 
-- [x] Small spike (throwaway branch, findings written into the PR description): does the `listeners` crate give PID for every listening TCP socket on macOS, including Docker Desktop's? Can `sysinfo`/`libproc` read the working directory and start time of same-user processes? Measure the cost of one full scan. The answer decides between `listeners` and direct `libproc` (design, section 4). **Result**: `listeners` + `sysinfo`, no `libproc` (see the spike PR).
+- [x] Small spike (throwaway branch, findings written into the PR description): does the `listeners` crate give PID for every listening TCP socket on macOS, including Docker Desktop's? Can `sysinfo`/`libproc` read the working directory and start time of same-user processes? Measure the cost of one full scan. The answer decides between `listeners` and direct `libproc` (design, section 4). **Result**: `listeners` + `sysinfo`, no `libproc` (findings in the PR that closed this task).
 
 ### `portero-core`
 
