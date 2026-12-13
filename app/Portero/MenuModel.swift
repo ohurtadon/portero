@@ -1,20 +1,48 @@
-import Foundation
+import AppKit
+import Darwin
 import Observation
+import UserNotifications
 
 @MainActor
 @Observable
 final class MenuModel {
     private(set) var state = MenuState(snapshot: nil, scanFailed: false)
+    private(set) var preferences: MenuPreferences
+    private(set) var notificationsEnabled: Bool
+    private(set) var notificationPermissionFailed = false
+    private(set) var requestingNotificationPermission = false
+    private(set) var actionMessage: String?
+    private(set) var stopping: Set<UInt32> = []
     @ObservationIgnored private var session: PorteroSession?
+    @ObservationIgnored private let defaults = UserDefaults.standard
+
+    private enum Key {
+        static let probe = "probeHTTP"
+        static let ports = "ignoredPorts"
+        static let processes = "ignoredProcesses"
+        static let interval = "pollingInterval"
+        static let notifications = "listenerCloseNotifications"
+    }
 
     init() {
-        let observer = SnapshotObserver { [weak self] state in
-            DispatchQueue.main.async { [weak self] in
-                self?.state = state
+        defaults.register(defaults: [Key.probe: true])
+        preferences = MenuPreferences(
+            probeHttp: defaults.bool(forKey: Key.probe),
+            ignoredPorts: (defaults.array(forKey: Key.ports) as? [Int] ?? []).compactMap(UInt16.init(exactly:)),
+            ignoredProcesses: defaults.stringArray(forKey: Key.processes) ?? [],
+            intervalSeconds: UInt32(exactly: defaults.integer(forKey: Key.interval)).flatMap { $0 > 0 ? $0 : nil }
+        )
+        notificationsEnabled = defaults.bool(forKey: Key.notifications)
+        let observer = SnapshotObserver(
+            publish: { [weak self] state in
+                DispatchQueue.main.async { [weak self] in self?.state = state }
+            },
+            publishEvents: { [weak self] events in
+                DispatchQueue.main.async { [weak self] in self?.showClosureNotifications(events) }
             }
-        }
+        )
         do {
-            session = try startDaemon(observer: observer)
+            session = try startDaemon(observer: observer, preferences: preferences)
         } catch {
             state = MenuState(snapshot: nil, scanFailed: true)
         }
@@ -23,19 +51,145 @@ final class MenuModel {
     func setPopoverOpen(_ open: Bool) {
         session?.setPopoverOpen(open: open)
     }
+
+    func updatePreferences(_ update: (inout MenuPreferences) -> Void) {
+        update(&preferences)
+        defaults.set(preferences.probeHttp, forKey: Key.probe)
+        defaults.set(preferences.ignoredPorts.map(Int.init), forKey: Key.ports)
+        defaults.set(preferences.ignoredProcesses, forKey: Key.processes)
+        defaults.set(Int(preferences.intervalSeconds ?? 0), forKey: Key.interval)
+        session?.setPreferences(preferences: preferences)
+    }
+
+    func setNotificationsEnabled(_ enabled: Bool) async {
+        notificationPermissionFailed = false
+        if enabled {
+            requestingNotificationPermission = true
+            defer { requestingNotificationPermission = false }
+            let granted = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+            guard granted == true else {
+                notificationPermissionFailed = true
+                return
+            }
+        }
+        notificationsEnabled = enabled
+        defaults.set(enabled, forKey: Key.notifications)
+    }
+
+    private func showClosureNotifications(_ events: [ListenerEvent]) {
+        guard notificationsEnabled else { return }
+        let closed = events.filter { $0.kind == .closed && $0.row.development }
+        guard let first = closed.first else { return }
+        let notification = UNMutableNotificationContent()
+        notification.title = String(localized: "menu.title")
+        notification.body = closed.count == 1
+            ? String(format: String(localized: "notification.closed-port-format"), Int64(first.row.port))
+            : String(format: String(localized: "notification.closed-listeners-format"), Int64(closed.count))
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: notification, trigger: nil)
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    func open(_ row: PortRow, copy: Bool = false) {
+        actionMessage = nil
+        do {
+            guard let address = try session?.open(id: row.id), let url = URL(string: address) else {
+                actionMessage = String(localized: "action.unavailable")
+                return
+            }
+            if copy {
+                NSPasteboard.general.clearContents()
+                actionMessage = NSPasteboard.general.setString(address, forType: .string)
+                    ? String(localized: "action.copied") : String(localized: "action.unavailable")
+            } else if !NSWorkspace.shared.open(url) {
+                actionMessage = String(localized: "action.unavailable")
+            }
+        } catch {
+            showActionError(error)
+        }
+    }
+
+    func reveal(_ row: PortRow, inTerminal: Bool = false) async {
+        actionMessage = nil
+        do {
+            guard let path = try session?.reveal(id: row.id) else { throw ActionError.Unavailable }
+            let directory = URL(fileURLWithPath: path, isDirectory: true)
+            guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                throw ActionError.Unavailable
+            }
+            let workspace = NSWorkspace.shared
+            if inTerminal {
+                // Pass a reference to the verified folder so a replacement at the path is not opened.
+                guard let folder = (directory as NSURL).fileReferenceURL(),
+                      (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                    throw ActionError.Unavailable
+                }
+                let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app", isDirectory: true)
+                _ = try await workspace.open([folder], withApplicationAt: terminal, configuration: .init())
+            } else {
+                workspace.activateFileViewerSelecting([directory])
+            }
+        } catch {
+            showActionError(error)
+        }
+    }
+
+    func canStop(_ row: PortRow) -> Bool {
+        let pid = row.processId.pid
+        return row.ownerUid == getuid() && getuid() != 0 && row.processId.start > 0
+            && pid > 1 && pid != UInt32(getpid()) && !stopping.contains(pid)
+    }
+
+    func confirmStop(_ row: PortRow) async {
+        guard let session, canStop(row) else { return }
+        NSApplication.shared.activate()
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "stop.confirm-title")
+        alert.informativeText = String(
+            format: String(localized: "stop.confirm-message-format"),
+            Int64(row.port), Int64(row.processId.pid)
+        )
+        alert.addButton(withTitle: String(localized: "action.cancel"))
+        alert.addButton(withTitle: String(localized: "action.stop"))
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+
+        let pid = row.processId.pid
+        actionMessage = nil
+        stopping.insert(pid)
+        defer { stopping.remove(pid) }
+        do {
+            try await Task.detached(priority: .userInitiated) { try session.stopListener(id: row.id) }.value
+        } catch {
+            showActionError(error)
+        }
+    }
+
+    private func showActionError(_ error: Error) {
+        switch error {
+        case ActionError.Stale: actionMessage = String(localized: "action.stale")
+        case ActionError.Denied: actionMessage = String(localized: "stop.denied")
+        default: actionMessage = String(localized: "action.unavailable")
+        }
+    }
 }
 
 private final class SnapshotObserver: PorteroObserver {
     private let publish: @Sendable (MenuState) -> Void
+    private let publishEvents: @Sendable ([ListenerEvent]) -> Void
 
-    init(publish: @escaping @Sendable (MenuState) -> Void) {
+    init(
+        publish: @escaping @Sendable (MenuState) -> Void,
+        publishEvents: @escaping @Sendable ([ListenerEvent]) -> Void
+    ) {
         self.publish = publish
+        self.publishEvents = publishEvents
     }
 
     func stateChanged(state: MenuState) {
         publish(state)
     }
 
-    // The read-only popover renders complete states. Event-driven actions arrive in later blocks.
-    func eventsReceived(events: [ListenerEvent]) {}
+    func eventsReceived(events: [ListenerEvent]) {
+        publishEvents(events)
+    }
 }

@@ -2,8 +2,10 @@
 
 mod events;
 mod polling;
+mod stop;
 #[cfg(test)]
 mod tests;
 
 pub use events::{Event, SnapshotUpdate, diff_snapshots};
-pub use polling::{Daemon, DaemonState};
+pub use polling::{Daemon, DaemonState, PollingPreferences};
+pub use stop::{StopError, stop_listener};

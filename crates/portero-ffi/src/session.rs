@@ -1,12 +1,14 @@
+use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use portero_core::SourceError;
-use portero_daemon::Daemon;
+use portero_core::{ProcessId, SourceError};
+use portero_daemon::{Daemon, PollingPreferences, StopError, stop_listener};
 use tokio::runtime::{Builder, Handle};
 use tokio::sync::{broadcast, oneshot, watch};
 
-use crate::model::{ListenerEvent, MenuState};
+use crate::model::{ListenerEvent, MenuState, PortRow};
 
 /// Receives live updates on the daemon thread. Return promptly and dispatch UI work to the UI thread.
 #[uniffi::export(with_foreign)]
@@ -26,40 +28,107 @@ pub enum StartError {
     WorkerUnavailable,
 }
 
+/// Persisted scan settings passed by the app at startup and after edits.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MenuPreferences {
+    /// Enables eligible HTTP probes on loopback.
+    pub probe_http: bool,
+    /// Omits these ports from snapshots and probing.
+    pub ignored_ports: Vec<u16>,
+    /// Omits processes by their case-insensitive names.
+    pub ignored_processes: Vec<String>,
+    /// Fixed interval in seconds. A missing or zero interval uses the adaptive cadence.
+    pub interval_seconds: Option<u32>,
+}
+
+impl From<MenuPreferences> for PollingPreferences {
+    fn from(preferences: MenuPreferences) -> Self {
+        let mut ignored_ports = preferences.ignored_ports;
+        ignored_ports.sort_unstable();
+        ignored_ports.dedup();
+        let mut ignored_processes: Vec<_> = preferences
+            .ignored_processes
+            .iter()
+            .map(|name| name.trim().to_ascii_lowercase())
+            .filter(|name| !name.is_empty())
+            .collect();
+        ignored_processes.sort_unstable();
+        ignored_processes.dedup();
+        Self {
+            probe_http: preferences.probe_http,
+            ignored_ports,
+            ignored_processes,
+            interval_seconds: preferences.interval_seconds.and_then(NonZeroU32::new),
+        }
+    }
+}
+
+/// Failure to perform a menu action for a live listener.
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum ActionError {
+    /// The listener is absent from the current scan.
+    #[error("the listener changed or is no longer available")]
+    Stale,
+    /// The action is unavailable or the operating system could not perform it.
+    #[error("the action is unavailable")]
+    Unavailable,
+    /// The app cannot stop the selected process.
+    #[error("the process cannot be stopped by this app")]
+    Denied,
+}
+
 /// One local daemon session, owned by the app.
 #[derive(uniffi::Object)]
 pub struct PorteroSession {
     state: Arc<Mutex<MenuState>>,
     visible: watch::Sender<bool>,
+    preferences: watch::Sender<PollingPreferences>,
     stop: Mutex<Option<oneshot::Sender<()>>>,
+    stopping: Mutex<BTreeSet<ProcessId>>,
 }
 
-/// Starts the read-only daemon with HTTP probes on the local loopback address.
+/// Starts the daemon with the app's current scan preferences.
 ///
 /// # Errors
 /// Returns an error if the background thread cannot be started. Runtime and scan failures
 /// are reported through the observer's state callback.
 #[uniffi::export]
-pub fn start_daemon(observer: Arc<dyn PorteroObserver>) -> Result<Arc<PorteroSession>, StartError> {
-    start(observer, |handle| Daemon::start_system(handle, true))
+pub fn start_daemon(
+    observer: Arc<dyn PorteroObserver>,
+    preferences: MenuPreferences,
+) -> Result<Arc<PorteroSession>, StartError> {
+    start(observer, preferences.into(), Daemon::start_system)
 }
 
 fn start(
     observer: Arc<dyn PorteroObserver>,
-    init: impl FnOnce(&Handle) -> Result<Daemon, SourceError> + Send + 'static,
+    preferences: PollingPreferences,
+    init: impl FnOnce(&Handle, PollingPreferences) -> Result<Daemon, SourceError> + Send + 'static,
 ) -> Result<Arc<PorteroSession>, StartError> {
     let state = Arc::new(Mutex::new(MenuState::default()));
     let (visible, visibility) = watch::channel(false);
+    let (preferences, updates) = watch::channel(preferences);
     let (stop, shutdown) = oneshot::channel();
     let worker_state = Arc::clone(&state);
     thread::Builder::new()
         .name("portero-daemon".into())
-        .spawn(move || worker(observer.as_ref(), &worker_state, visibility, shutdown, init))
+        .spawn(move || {
+            worker(
+                observer.as_ref(),
+                &worker_state,
+                updates,
+                visibility,
+                shutdown,
+                init,
+            );
+        })
         .map_err(|_| StartError::WorkerUnavailable)?;
     Ok(Arc::new(PorteroSession {
         state,
         visible,
+        preferences,
         stop: Mutex::new(Some(stop)),
+        stopping: Mutex::default(),
     }))
 }
 
@@ -79,11 +148,75 @@ impl PorteroSession {
         });
     }
 
+    /// Applies scan preferences for this session.
+    pub fn set_preferences(&self, preferences: MenuPreferences) {
+        self.preferences.send_replace(preferences.into());
+    }
+
+    /// Resolves the local HTTP URL for opening or copying in the app.
+    ///
+    /// # Errors
+    /// Returns an error if the listener is stale or does not accept loopback connections.
+    pub fn open(&self, id: &str) -> Result<String, ActionError> {
+        self.row(id)?.loopback_url.ok_or(ActionError::Unavailable)
+    }
+
+    /// Resolves the working directory for Finder or Terminal.
+    ///
+    /// # Errors
+    /// Returns an error if the listener or its working directory is unavailable.
+    pub fn reveal(&self, id: &str) -> Result<String, ActionError> {
+        self.row(id)?.directory.ok_or(ActionError::Unavailable)
+    }
+
+    /// Stops the selected listener's current owner after app confirmation. Call off the UI thread.
+    ///
+    /// # Errors
+    /// Returns an error if the listener changed, another stop is in progress, or the process
+    /// cannot be signaled by this app.
+    pub fn stop_listener(&self, id: &str) -> Result<(), ActionError> {
+        let row = self.row(id)?;
+        let target = ProcessId {
+            pid: row.process_id.pid,
+            start: row.process_id.start,
+        };
+        if !lock(&self.stopping).insert(target) {
+            return Err(ActionError::Unavailable);
+        }
+        let result = stop_listener(row.port, target);
+        lock(&self.stopping).remove(&target);
+        result.map_err(|error| match error {
+            StopError::Stale => ActionError::Stale,
+            StopError::Denied => ActionError::Denied,
+            StopError::Unavailable => ActionError::Unavailable,
+        })
+    }
+
     /// Requests shutdown. An in-progress scan finishes in the background.
     pub fn stop(&self) {
         if let Some(stop) = lock(&self.stop).take() {
             let _ = stop.send(());
         }
+    }
+}
+
+impl PorteroSession {
+    fn row(&self, id: &str) -> Result<PortRow, ActionError> {
+        let state = lock(&self.state);
+        let snapshot = state
+            .snapshot
+            .as_ref()
+            .filter(|_| !state.scan_failed)
+            .ok_or(ActionError::Stale)?;
+        snapshot
+            .projects
+            .iter()
+            .flat_map(|group| &group.rows)
+            .chain(&snapshot.no_project)
+            .chain(&snapshot.system)
+            .find(|row| row.id == id)
+            .cloned()
+            .ok_or(ActionError::Stale)
     }
 }
 
@@ -100,25 +233,35 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 fn worker(
     observer: &dyn PorteroObserver,
     state: &Mutex<MenuState>,
+    mut preferences: watch::Receiver<PollingPreferences>,
     visibility: watch::Receiver<bool>,
     shutdown: oneshot::Receiver<()>,
-    init: impl FnOnce(&Handle) -> Result<Daemon, SourceError>,
+    init: impl FnOnce(&Handle, PollingPreferences) -> Result<Daemon, SourceError>,
 ) {
     let Ok(runtime) = Builder::new_current_thread().enable_time().build() else {
         publish_failure(observer, state);
         return;
     };
-    let Ok(daemon) = init(runtime.handle()) else {
+    let initial = preferences.borrow_and_update().clone();
+    let Ok(daemon) = init(runtime.handle(), initial) else {
         publish_failure(observer, state);
         return;
     };
-    runtime.block_on(forward(daemon, observer, state, visibility, shutdown));
+    runtime.block_on(forward(
+        daemon,
+        observer,
+        state,
+        preferences,
+        visibility,
+        shutdown,
+    ));
 }
 
 async fn forward(
     daemon: Daemon,
     observer: &dyn PorteroObserver,
     state: &Mutex<MenuState>,
+    mut preferences: watch::Receiver<PollingPreferences>,
     mut visibility: watch::Receiver<bool>,
     mut shutdown: oneshot::Receiver<()>,
 ) {
@@ -129,6 +272,12 @@ async fn forward(
         tokio::select! {
             biased;
             _ = &mut shutdown => break true,
+            changed = preferences.changed() => {
+                if changed.is_err() {
+                    break true;
+                }
+                daemon.set_preferences(preferences.borrow_and_update().clone());
+            }
             changed = visibility.changed() => {
                 if changed.is_err() {
                     break true;
@@ -202,7 +351,7 @@ mod tests {
         let (states, received_states) = mpsc::channel();
         let (events, received_events) = mpsc::channel();
         let observer = Arc::new(RecordingObserver { states, events });
-        let session = start(observer, |handle| {
+        let session = start(observer, PollingPreferences::default(), |handle, _| {
             let mut first = Some(Snapshot {
                 no_project: vec![SnapshotListener {
                     listener: Listener {
@@ -225,11 +374,27 @@ mod tests {
         session.set_popover_open(true);
 
         let initial = received_states.recv_timeout(DEADLINE).unwrap();
+        let row = initial
+            .snapshot
+            .as_ref()
+            .unwrap()
+            .no_project
+            .first()
+            .unwrap();
+        assert_eq!(session.open(&row.id).unwrap(), "http://127.0.0.1:3000/");
+        assert!(matches!(
+            session.reveal(&row.id),
+            Err(ActionError::Unavailable)
+        ));
         assert_eq!(initial.snapshot.unwrap().development_count, 1);
         let events = received_events.recv_timeout(DEADLINE).unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, ListenerEventKind::Closed);
         assert_eq!(events[0].row.port, 3000);
+        assert!(matches!(
+            session.open(&events[0].row.id),
+            Err(ActionError::Stale)
+        ));
         assert_eq!(
             session.current_state().snapshot.unwrap().development_count,
             0
@@ -249,7 +414,7 @@ mod tests {
         let (states, received_states) = mpsc::channel();
         let (events, _received_events) = mpsc::channel();
         let observer = Arc::new(RecordingObserver { states, events });
-        let session = start(observer, |_| {
+        let session = start(observer, PollingPreferences::default(), |_, _| {
             Err(SourceError::Sockets("fixture error".into()))
         })
         .unwrap();

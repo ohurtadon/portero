@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,6 +17,36 @@ const POPOVER_OPEN: Duration = Duration::from_secs(2);
 const POPOVER_CLOSED: Duration = Duration::from_secs(5);
 const UPDATE_CAPACITY: usize = 32;
 
+/// Live preferences for system scans and their cadence.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PollingPreferences {
+    /// Whether to probe eligible development ports on loopback.
+    pub probe_http: bool,
+    /// Ports to omit from snapshots and probing.
+    pub ignored_ports: Vec<u16>,
+    /// Process names to omit from snapshots and probing.
+    pub ignored_processes: Vec<String>,
+    /// Fixed seconds between scans. `None` uses the adaptive popover cadence.
+    pub interval_seconds: Option<NonZeroU32>,
+}
+
+impl PollingPreferences {
+    fn same_filters(&self, other: &Self) -> bool {
+        self.ignored_ports == other.ignored_ports
+            && self.ignored_processes == other.ignored_processes
+    }
+
+    fn same_scan(&self, other: &Self) -> bool {
+        self.probe_http == other.probe_http && self.same_filters(other)
+    }
+}
+
+#[derive(Default)]
+struct PollingSettings {
+    open: bool,
+    preferences: PollingPreferences,
+}
+
 /// Latest successful snapshot and the last scan error, if polling is currently failing.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct DaemonState {
@@ -31,7 +62,7 @@ pub struct DaemonState {
 /// that is already running.
 #[must_use]
 pub struct Daemon {
-    popover: watch::Sender<bool>,
+    settings: watch::Sender<PollingSettings>,
     state: watch::Receiver<DaemonState>,
     updates: broadcast::Receiver<Arc<SnapshotUpdate>>,
     polling: JoinHandle<Result<(), JoinError>>,
@@ -44,45 +75,77 @@ impl Daemon {
     ///
     /// # Errors
     /// Returns an error if the system port source cannot be initialized.
-    pub fn start_system(runtime: &Handle, probe_http: bool) -> Result<Self, SourceError> {
+    pub fn start_system(
+        runtime: &Handle,
+        preferences: PollingPreferences,
+    ) -> Result<Self, SourceError> {
         let mut source = SystemPortSource::new()?;
-        let probe = probe_http.then(LoopbackHttpProbe::default);
-        Ok(Self::start(runtime, move || {
-            snapshot(
-                &mut source,
-                SnapshotOptions {
-                    http_probe: probe.as_ref().map(|probe| probe as &dyn HttpProbe),
-                    ..SnapshotOptions::default()
-                },
-            )
-        }))
+        let probe = LoopbackHttpProbe::default();
+        Ok(Self::start_with_preferences(
+            runtime,
+            preferences,
+            move |preferences| {
+                snapshot(
+                    &mut source,
+                    SnapshotOptions {
+                        http_probe: preferences.probe_http.then_some(&probe as &dyn HttpProbe),
+                        ignored_ports: &preferences.ignored_ports,
+                        ignored_processes: &preferences.ignored_processes,
+                        ..SnapshotOptions::default()
+                    },
+                )
+            },
+        ))
     }
 
     /// Starts polling with a snapshot function. The first scan starts immediately.
     ///
     /// The runtime must have a time driver enabled. The snapshot function runs on a blocking
     /// worker, and the daemon waits for each scan before scheduling another one.
-    pub fn start<F>(runtime: &Handle, scan: F) -> Self
+    pub fn start<F>(runtime: &Handle, mut scan: F) -> Self
     where
         F: FnMut() -> Result<Snapshot, SourceError> + Send + 'static,
     {
-        let (popover, visibility) = watch::channel(false);
+        Self::start_with_preferences(runtime, PollingPreferences::default(), move |_| scan())
+    }
+
+    pub(crate) fn start_with_preferences<F>(
+        runtime: &Handle,
+        preferences: PollingPreferences,
+        scan: F,
+    ) -> Self
+    where
+        F: FnMut(&PollingPreferences) -> Result<Snapshot, SourceError> + Send + 'static,
+    {
+        let (settings, configuration) = watch::channel(PollingSettings {
+            open: false,
+            preferences,
+        });
         let (publish_state, state) = watch::channel(DaemonState::default());
         let (publish_updates, updates) = broadcast::channel(UPDATE_CAPACITY);
-        let polling = runtime.spawn(poll(scan, visibility, publish_state, publish_updates));
+        let polling = runtime.spawn(poll(scan, configuration, publish_state, publish_updates));
         Self {
-            popover,
+            settings,
             state,
             updates,
             polling,
         }
     }
 
-    /// Chooses the two-second open or five-second closed polling interval.
+    /// Updates popover visibility for adaptive polling.
     pub fn set_popover_open(&self, open: bool) {
-        self.popover.send_if_modified(|visible| {
-            let changed = *visible != open;
-            *visible = open;
+        self.settings.send_if_modified(|settings| {
+            let changed = settings.open != open;
+            settings.open = open;
+            changed
+        });
+    }
+
+    /// Applies new preferences without restarting the daemon.
+    pub fn set_preferences(&self, preferences: PollingPreferences) {
+        self.settings.send_if_modified(|settings| {
+            let changed = settings.preferences != preferences;
+            settings.preferences = preferences;
             changed
         });
     }
@@ -106,49 +169,76 @@ impl Daemon {
     /// # Errors
     /// Returns a join error if the runtime cancels a task or the snapshot function panics.
     pub async fn shutdown(self) -> Result<(), JoinError> {
-        drop(self.popover);
+        drop(self.settings);
         self.polling.await?
     }
 }
 
 async fn poll<F>(
     mut scan: F,
-    mut visibility: watch::Receiver<bool>,
+    mut settings: watch::Receiver<PollingSettings>,
     state: watch::Sender<DaemonState>,
     updates: broadcast::Sender<Arc<SnapshotUpdate>>,
 ) -> Result<(), JoinError>
 where
-    F: FnMut() -> Result<Snapshot, SourceError> + Send + 'static,
+    F: FnMut(&PollingPreferences) -> Result<Snapshot, SourceError> + Send + 'static,
 {
-    while visibility.has_changed().is_ok() {
-        let (next_scan, result) = task::spawn_blocking(move || {
-            let result = scan();
-            (scan, result)
+    let mut last_success = None::<PollingPreferences>;
+    while settings.has_changed().is_ok() {
+        let preferences = settings.borrow_and_update().preferences.clone();
+        let (next_scan, result, preferences) = task::spawn_blocking(move || {
+            let result = scan(&preferences);
+            (scan, result, preferences)
         })
         .await?;
         scan = next_scan;
-        if visibility.has_changed().is_err() {
+        if settings.has_changed().is_err() {
             break;
         }
+        if !preferences.same_scan(&settings.borrow().preferences) {
+            continue;
+        }
         let finished = Instant::now();
-        publish(result, &state, &updates);
-        if !wait_for_next_scan(finished, &mut visibility).await {
+        let comparable = last_success
+            .as_ref()
+            .is_some_and(|previous| previous.same_filters(&preferences));
+        let succeeded = result.is_ok();
+        publish(result, comparable, &state, &updates);
+        if !wait_for_next_scan(finished, &mut settings, &preferences).await {
             break;
+        }
+        if succeeded {
+            last_success = Some(preferences);
         }
     }
     Ok(())
 }
 
-async fn wait_for_next_scan(finished: Instant, visibility: &mut watch::Receiver<bool>) -> bool {
+async fn wait_for_next_scan(
+    finished: Instant,
+    settings: &mut watch::Receiver<PollingSettings>,
+    last_scan: &PollingPreferences,
+) -> bool {
     loop {
-        let interval = if *visibility.borrow_and_update() {
-            POPOVER_OPEN
-        } else {
-            POPOVER_CLOSED
+        let interval = {
+            let config = settings.borrow_and_update();
+            if !last_scan.same_scan(&config.preferences) {
+                return true;
+            }
+            config.preferences.interval_seconds.map_or_else(
+                || {
+                    if config.open {
+                        POPOVER_OPEN
+                    } else {
+                        POPOVER_CLOSED
+                    }
+                },
+                |seconds| Duration::from_secs(u64::from(seconds.get())),
+            )
         };
         tokio::select! {
             biased;
-            changed = visibility.changed() => {
+            changed = settings.changed() => {
                 if changed.is_err() {
                     return false;
                 }
@@ -160,16 +250,21 @@ async fn wait_for_next_scan(finished: Instant, visibility: &mut watch::Receiver<
 
 fn publish(
     result: Result<Snapshot, SourceError>,
+    comparable: bool,
     state: &watch::Sender<DaemonState>,
     updates: &broadcast::Sender<Arc<SnapshotUpdate>>,
 ) {
     let previous = state.borrow().clone();
     match result {
         Ok(current) if previous.snapshot.as_deref() != Some(&current) => {
-            let events = previous
-                .snapshot
-                .as_ref()
-                .map_or_else(Vec::new, |before| diff_snapshots(before, &current));
+            let events = if comparable {
+                previous
+                    .snapshot
+                    .as_ref()
+                    .map_or_else(Vec::new, |before| diff_snapshots(before, &current))
+            } else {
+                Vec::new()
+            };
             let current = Arc::new(current);
             state.send_replace(DaemonState {
                 snapshot: Some(Arc::clone(&current)),

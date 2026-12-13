@@ -769,6 +769,7 @@ name = "portero-daemon"
 version = "0.0.0"
 dependencies = [
  "portero-core",
+ "sysinfo",
  "tokio",
 ]
 

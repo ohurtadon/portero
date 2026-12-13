@@ -81,6 +81,10 @@ pub struct SnapshotOptions<'a> {
     pub http_probe: Option<&'a dyn HttpProbe>,
     /// Ports that should not be probed even when a probe is configured.
     pub skip_http_ports: &'a [u16],
+    /// Ports to omit from the snapshot without probing them.
+    pub ignored_ports: &'a [u16],
+    /// Process names to omit, matched exactly and without ASCII case sensitivity.
+    pub ignored_processes: &'a [String],
     /// Full identities of processes the caller has verified as signed by Apple.
     pub apple_signed_processes: &'a [ProcessId],
 }
@@ -109,6 +113,16 @@ pub fn snapshot(
     let mut snapshot = Snapshot::default();
 
     for listener in &scan.listeners {
+        if options.ignored_ports.contains(&listener.port)
+            || scan.process(listener.process).is_some_and(|process| {
+                options
+                    .ignored_processes
+                    .iter()
+                    .any(|name| name.eq_ignore_ascii_case(&process.name))
+            })
+        {
+            continue;
+        }
         let process = enrichment.entry(listener.process).or_insert_with(|| {
             scan.process(listener.process).map(|process| {
                 enrich_process(
@@ -267,6 +281,41 @@ mod tests {
             cwd: None,
             uid: Some(501),
         }
+    }
+
+    #[test]
+    fn excludes_ignored_entries_without_probing_them_or_creating_a_false_unique_owner() {
+        let mut source = source(
+            vec![
+                listener(3000, 10, &["127.0.0.1"]),
+                listener(3001, 11, &["127.0.0.1"]),
+                listener(3002, 10, &["127.0.0.1"]),
+                listener(3002, 11, &["0.0.0.0"]),
+                listener(3003, 10, &["127.0.0.1"]),
+            ],
+            vec![process(10, "node"), process(11, "python")],
+        );
+        let probe = RecordingProbe::default();
+        let current = snapshot(
+            &mut source,
+            SnapshotOptions {
+                http_probe: Some(&probe),
+                ignored_ports: &[3000],
+                ignored_processes: &["PYTHON".into()],
+                ..SnapshotOptions::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            current
+                .no_project
+                .iter()
+                .map(|entry| entry.listener.port)
+                .collect::<Vec<_>>(),
+            [3002, 3003]
+        );
+        assert!(current.no_project[0].http.is_none());
+        assert_eq!(*probe.calls.borrow(), [3003]);
     }
 
     fn in_project(mut process: ProcessInfo, cwd: &Path) -> ProcessInfo {

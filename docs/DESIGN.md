@@ -53,10 +53,10 @@ Portero                                   12 ports   ⚙︎
 
 - **Grouped by project**: the manifest's name or, without one, the git repository's root folder name. "No project" for processes outside any repository; "System" (collapsed) for macOS's own listeners (AirPlay on 5000/7000, `rapportd`, `ControlCenter`…).
 - **Per row**: status, name, port, and actions: open in the browser, copy URL, view log, reveal the folder in Finder, open a terminal there, stop; and start, for manifest services that are not running.
-- **Stop** any user process by hand (with a confirmation if it is not a manifest service).
+- **Stop** a process owned by the current user (with a confirmation if it is not a manifest service). The confirmation identifies the port and PID and explains the forced stop.
 - **Project panels** (test accounts, links…) are collapsible and show where they come from: "from manifest" or "from Claude Code".
-- **Notifications** (configurable): a manifest service went down; another process is holding a manifest port; the manifest changed and needs approval.
-- **Settings**: open at login, ports or processes to ignore, HTTP probing on/off, polling interval.
+- **Notifications** (opt in): a development listener disappeared during live polling. Manifest-backed notifications in M3 cover service failures, port conflicts and manifest changes that need approval.
+- **Settings**: open at login through `SMAppService`, ports or process names to ignore, HTTP probing on/off, and an adaptive or fixed polling interval. Process names match exactly without ASCII case sensitivity. Scan changes apply to the running daemon.
 - **Localization**: English is the base language; Spanish is the first translation (Xcode String Catalogs).
 
 ## 3. Architecture
@@ -89,7 +89,7 @@ Portero                                   12 ports   ⚙︎
 
 ### Swift app (`app/`)
 
-A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as a static XCFramework for Apple silicon and Intel. `LSUIElement` keeps it out of the Dock. The read-only popover renders live snapshots and observes its native window to update the daemon's polling cadence. Swift dispatches the state callback to the main actor. Process arguments are omitted from the menu records.
+A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as a static XCFramework for Apple silicon and Intel. `LSUIElement` keeps it out of the Dock. The popover renders live snapshots and observes its native window to update the daemon's polling cadence. Swift dispatches callbacks to the main actor. UniFFI resolves local browser URLs and working directories for the current listener. Swift opens a browser, selects the folder in Finder or passes the directory to Terminal through AppKit. The app runs the synchronous stop call off the main actor. Process arguments are omitted from the menu records.
 
 ### Who runs the daemon
 
@@ -138,9 +138,9 @@ Evaluate the rules in the order below. The classifier takes process metadata, th
 
 ### Snapshot
 
-Each snapshot builds on one listener scan. It retains every listener from the scan and enriches it with the process metadata available for its full identity, using masked command arguments. Group development listeners by repository root, even when multiple projects have the same folder name. Keep development listeners without a Git project and other ungrouped listeners in No project, and keep system listeners in System.
+Each snapshot builds on one listener scan and enriches its included listeners with the process metadata available for their full identities, using masked command arguments. Group development listeners by repository root, even when multiple projects have the same folder name. Keep development listeners without a Git project and other ungrouped listeners in No project, and keep system listeners in System.
 
-Callers can supply verified Apple signatures and choose whether to probe HTTP globally or skip specific ports. Probe only development listeners that can receive IPv4 loopback traffic and have a single possible owner at that endpoint in the scan. An ambiguous endpoint or a probe with no HTTP response leaves the listener visible without HTTP metadata.
+Callers can supply verified Apple signatures and choose whether to probe HTTP globally or skip specific ports. The app can omit ports and process names from snapshots and probing. Probe only development listeners that can receive IPv4 loopback traffic and have a single possible owner at that endpoint in the full scan. An ambiguous endpoint or a probe with no HTTP response leaves the listener visible without HTTP metadata.
 
 ### CLI (v0)
 
@@ -150,9 +150,9 @@ Callers can supply verified Apple signatures and choose whether to probe HTTP gl
 
 ### Pace
 
-The daemon takes an immediate snapshot, then waits 2 s between scans with the popover open and 5 s otherwise (configurable in M2.3). Visibility changes recalculate the delay using the last scan's completion time. Scans run on a blocking worker and do not overlap.
+The daemon takes an immediate snapshot. It then uses either a fixed interval or the adaptive default of 2 s with the popover open and 5 s otherwise. Interval and visibility changes recalculate the delay using the last scan's completion time. Changes to filters or HTTP probing refresh the snapshot immediately after any in-flight scan. Scans run on a blocking worker and do not overlap.
 
-The first successful scan establishes the baseline. Each later successful scan compares listeners by protocol, port, and full process identity. A replacement process closes the old listener and opens the new one. Changes to the same listener's metadata, including HTTP or project details, emit `status_changed`. The daemon publishes `port_closed`, `port_opened`, and `status_changed` in that order, together with the snapshot they describe. A failed scan retains the last successful snapshot and reports an error without emitting closure events. Subscribers that miss event batches can read the latest snapshot. In M4, annotations of processes that died are dropped in the same cycle.
+The first successful scan establishes the baseline. Each later successful scan compares listeners by protocol, port, and full process identity. A replacement process closes the old listener and opens the new one. Changes to the same listener's metadata, including HTTP or project details, emit `status_changed`. The daemon publishes `port_closed`, `port_opened`, and `status_changed` in that order, together with the snapshot they describe. A failed scan retains the last successful snapshot and reports an error without emitting closure events. A successful scan with changed filters establishes a new baseline so edits do not generate port notifications. Subscribers that miss event batches can read the latest snapshot. In M4, annotations of processes that died are dropped in the same cycle.
 
 ## 5. Contract with projects and agents
 
@@ -281,7 +281,7 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 - Each `process` service is launched in its own process group, with output to `~/Library/Logs/Portero/<project>/<id>.log` (a header per launch, rotated at 5 MiB).
 - Stopping: `SIGTERM` to the group and, after 5 s, `SIGKILL`.
 - Quitting Portero does **not** stop services: when it comes back, it recognizes them by port.
-- Stopping a service Portero did not launch closes the process holding its port (with a confirmation in the interface).
+- Stopping a listener Portero did not launch requires confirmation in the interface. A fresh scan checks that the selected `(pid, start)` still owns the listening port before `SIGTERM`. Before each signal, Portero checks the process's identity and user again. After five seconds it sends `SIGKILL` only if the same process still belongs to the current user. This action targets one process and leaves its process group alone. It is available only in the app.
 - `stack`: `start` runs until it exits; the status is derived from its components (all up → running, some → partial).
 
 ## 8. Privacy and security
