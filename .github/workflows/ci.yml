@@ -17,6 +17,7 @@ env:
 
 # The toolchain comes from rust-toolchain.toml: rustup on the runners installs it on the first cargo call.
 jobs:
+  # No cache: rustfmt does not build anything.
   fmt:
     name: fmt
     runs-on: macos-latest

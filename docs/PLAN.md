@@ -33,7 +33,7 @@ Goal: an empty but complete workspace where CI checks every PR.
 - [x] `.github/workflows/ci.yml`: on pull requests and pushes to `main`; jobs `fmt`, `clippy`, `test` on `macos-latest`, plus `test` on `ubuntu-latest` for `portero-core` and `portero-manifest`. Use `permissions: contents: read`. Pin actions to full commit SHAs.
 - [x] `.github/dependabot.yml` for `cargo` and `github-actions`, weekly.
 - [x] `.github/ISSUE_TEMPLATE/` with `bug.yml` and `feature.yml`, and `.github/pull_request_template.md` (what, why, how it was tested, design section touched).
-- [ ] After the first green CI run: add the CI jobs as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset).
+- [ ] After the first green CI run: add the CI jobs (`fmt`, `clippy`, `test (macOS)`, `test (Linux)`) as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset).
 
 **Done when**: a PR with a trivial change runs every CI job and cannot be merged while one fails.
 
