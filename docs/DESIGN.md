@@ -326,7 +326,7 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 ## 9. Distribution and platform
 
 - **macOS 14 or later** (decision D3). `MenuBarExtra` and `SMAppService` exist since macOS 13.
-- **Outside the Mac App Store**: the App Store sandbox prevents seeing other apps' processes and sending signals. Signed with Developer ID and notarized; installed via DMG and a Homebrew cask (`brew install --cask portero`). The CLI ships inside the app and is linked to `/usr/local/bin` from Settings (or by the cask).
+- **Outside the Mac App Store**: the App Store sandbox prevents seeing other apps' processes and sending signals. Signed with Developer ID and notarized; installed via DMG and a Homebrew cask (`brew install --cask portero`). The CLI ships inside the app and is linked to `/usr/local/bin` from Settings (or by the cask). The release pipeline, its secrets and how to cut a version are in [`RELEASING.md`](RELEASING.md).
 - Development requirements: stable Rust (`rustup`) with the macOS targets and full Xcode. The XCFramework script runs the Swift bindings generator from the workspace's locked UniFFI version.
 - The core and the CLI are cross-platform from day one (the detection crate covers Linux and Windows); only the interface is macOS-specific.
 

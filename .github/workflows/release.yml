@@ -1,0 +1,153 @@
+name: Release
+
+# A `v*` tag builds, signs and notarizes the app and uploads the DMG to a draft GitHub Release.
+# A manual run does the same (to check the secrets and the build before tagging) but publishes nothing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: release
+    runs-on: macos-latest
+    timeout-minutes: 90
+    # Holds the signing secrets (see docs/RELEASING.md); the environment limits which refs can read them.
+    environment: release
+    permissions:
+      contents: write # Create the draft release. Nothing else in this workflow writes.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      # Defence in depth against a tag on an unreviewed commit. It cannot stop someone who also edits this file in
+      # that commit: the real protection is the tag ruleset and the environment rules in docs/RELEASING.md.
+      - name: Check the tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tag $GITHUB_REF_NAME points to a commit that is not on main." >&2
+            exit 1
+          fi
+
+      - name: Resolve the version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          crate_version="$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name == "portero-cli") | .version')"
+          if [[ ! "$crate_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "The workspace version '$crate_version' is not X.Y.Z." >&2
+            exit 1
+          fi
+          if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "v$crate_version" ]; then
+            echo "Tag $REF_NAME does not match the workspace version $crate_version: bump it in a pull request first." >&2
+            exit 1
+          fi
+          echo "version=$crate_version" >> "$GITHUB_OUTPUT"
+
+      - name: Import the signing certificate
+        id: signing
+        env:
+          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          # A release must never go out unsigned: fail on every ref type, since a manual run is the dry run.
+          for name in CERTIFICATE_P12 CERTIFICATE_PASSWORD NOTARY_KEY_P8 NOTARY_KEY_ID NOTARY_ISSUER; do
+            if [ -z "${!name}" ]; then
+              echo "Missing secret for $name: see docs/RELEASING.md." >&2
+              exit 1
+            fi
+          done
+          keychain="$RUNNER_TEMP/portero-signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          # Put the temporary keychain first in the search list without dropping the others.
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application:.*\)"$/\1/p' | head -n 1)"
+          if [ -z "$identity" ]; then
+            echo "The certificate holds no 'Developer ID Application' identity." >&2
+            exit 1
+          fi
+          key_path="$RUNNER_TEMP/notary-key.p8"
+          (umask 077 && printf '%s' "$NOTARY_KEY_P8" > "$key_path")
+          # Only paths and the public identity name go out as outputs. The key id and the issuer are passed to
+          # the one step that needs them, and none of this reaches the build steps through GITHUB_ENV.
+          {
+            echo "keychain=$keychain"
+            echo "identity=$identity"
+            echo "key_path=$key_path"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: portero-release
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Package, sign and notarize
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PORTERO_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          PORTERO_SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          NOTARY_KEY_PATH: ${{ steps.signing.outputs.key_path }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: scripts/package-release.sh "$VERSION" dist
+
+      - name: Upload the DMG as a workflow artifact
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portero-dmg
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS
+          retention-days: 7
+
+      - name: Create the draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/*.dmg dist/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "Portero $VERSION" --generate-notes
+
+      - name: Remove the signing material
+        if: always()
+        env:
+          PORTERO_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          NOTARY_KEY_PATH: ${{ steps.signing.outputs.key_path }}
+        run: |
+          rm -f "${NOTARY_KEY_PATH:-}"
+          if [ -n "${PORTERO_KEYCHAIN:-}" ]; then security delete-keychain "$PORTERO_KEYCHAIN" || true; fi
