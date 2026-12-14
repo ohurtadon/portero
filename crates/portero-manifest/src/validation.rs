@@ -3,6 +3,7 @@ use std::fmt::{self, Write};
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
+use serde::de::DeserializeOwned;
 use serde_json::error::Category;
 use serde_path_to_error::Segment;
 
@@ -168,12 +169,7 @@ impl ValidatedManifest {
 /// # Errors
 /// Returns the first JSON, format or repository validation error.
 pub fn parse_manifest(input: &str, repository: &Path) -> Result<ValidatedManifest, ManifestError> {
-    let mut decoder = serde_json::Deserializer::from_str(input);
-    let manifest: Manifest = serde_path_to_error::deserialize(&mut decoder)
-        .map_err(|error| ManifestError::decode(error.inner(), Some(error.path())))?;
-    decoder
-        .end()
-        .map_err(|error| ManifestError::decode(&error, None))?;
+    let manifest: Manifest = decode_json(input)?;
     let repository = repository
         .canonicalize()
         .ok()
@@ -209,6 +205,28 @@ pub fn parse_manifest(input: &str, repository: &Path) -> Result<ValidatedManifes
         directories,
         trust_hash,
     })
+}
+
+/// Parses a fixed panel's external JSON array using the same rules as inline blocks.
+///
+/// # Errors
+/// Returns the first invalid block or JSON decoding error.
+pub fn parse_panel_blocks(input: &str) -> Result<Vec<Block>, ManifestError> {
+    let blocks: Vec<Block> = decode_json(input)?;
+    for (index, block) in blocks.iter().enumerate() {
+        validate_block(block, &format!("$[{index}]"))?;
+    }
+    Ok(blocks)
+}
+
+fn decode_json<T: DeserializeOwned>(input: &str) -> Result<T, ManifestError> {
+    let mut decoder = serde_json::Deserializer::from_str(input);
+    let value = serde_path_to_error::deserialize(&mut decoder)
+        .map_err(|error| ManifestError::decode(error.inner(), Some(error.path())))?;
+    decoder
+        .end()
+        .map_err(|error| ManifestError::decode(&error, None))?;
+    Ok(value)
 }
 
 fn validate_services(manifest: &Manifest, root: &Path) -> Result<Vec<PathBuf>, ManifestError> {

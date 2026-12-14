@@ -57,6 +57,7 @@ Portero                                   12 ports   ⚙︎
 - **Project panels** (test accounts, links…) are collapsible and show where they come from: "from manifest" or "from Claude Code".
 - **Notifications** (opt in): a development listener disappeared during live polling. Manifest-backed notifications in M3 cover service failures, port conflicts and manifest changes that need approval.
 - **Settings**: open at login through `SMAppService`, ports or process names to ignore, HTTP probing on/off, and an adaptive or fixed polling interval. Process names match exactly without ASCII case sensitivity. Scan changes apply to the running daemon.
+- **Manifest review**: show declared services as soon as the project is detected. Open a separate review window for the selected repository with its current executable fields and the previous approval when commands change. Reveal and copy controls are available for deliberately selected panel secrets.
 - **Localization**: English is the base language; Spanish is the first translation (Xcode String Catalogs).
 
 ## 3. Architecture
@@ -215,6 +216,8 @@ At the repository root, versioned in git. The [JSON Schema](../schema/portero.sc
 - `panels`: supply either a `blocks` array or a repository-relative `source` file (section 5.3). Portero checks the source path during validation and resolves it again before reading a generated file.
 - Validation reports a field path and, for JSON decoding errors, the line and column. Diagnostics describe invalid inputs without reproducing their values.
 
+The app revisits discovered project roots and previously approved roots while it runs. It refreshes manifests and generated panels every two seconds even if host listeners stay the same. A known project with a manifest stays visible when its last listener stops. An endpoint shows as listening when one host listener belongs to that repository and one manifest endpoint declares its port. For Docker, the Compose working directory must resolve to the same repository. Reads are confined to the repository directory with separate 1 MiB budgets for the manifest and its external panel files. An external panel source is a JSON array of blocks with the same rules as inline blocks.
+
 ### 5.2 Live annotations
 
 An agent annotates a port with ephemeral information:
@@ -252,6 +255,8 @@ The interface **only renders typed blocks**; no HTML, no Markdown with arbitrary
 
 In a table, columns can be declared secret (`"secret_columns": ["PIN"]`).
 
+The app's live view receives opaque handles for secret blocks and protected table cells. Selecting Reveal obtains the value in the app, and closing the menu hides it again.
+
 ### 5.4 MCP tools
 
 | Tool | What it does |
@@ -275,8 +280,8 @@ The main risk: an agent under prompt injection, or a third-party repository you 
 
 1. **Reading and annotating are free; running requires approval.** A manifest's information is always shown; its "Start" buttons stay disabled until the user trusts it in the app.
 2. **Trust is bound to content.** Portero stores the SHA-256 of the normalized executable part (`id`, `cwd`, `start`, `stop`, `env` and `kind` of each service), together with the canonical repository path. The digest uses a versioned prefix and compact JSON. Services are sorted by ID, environment keys are sorted, argument order is preserved, and working directories are canonicalized and encoded relative to the repository. A change to these executable fields requires approval again. Presentation fields such as names, URLs and panels are outside the digest.
-3. **Only the user grants trust**, in the app's interface. Neither the CLI nor MCP has an operation to grant it.
-4. Trust records live in `~/Library/Application Support/Portero/trust.json` (`0600`).
+3. **Only the user grants trust**, in the app's interface. The review shows masked argument arrays, working directories, kinds and environment names. Before recording an approval, the app reads the manifest again and compares the executable hash with the version shown for approval.
+4. Trust records live in `~/Library/Application Support/Portero/trust.json` (`0600`) within a private directory (`0700`). Writes replace the file atomically, and a missing or unreadable approval never grants trust. The store keeps only the hash and the masked command comparison required for subsequent reviews.
 5. Before launching, revalidate the manifest and its working directory, compare the current hash with the repository's trust record, then resolve the executable from the user's `PATH` and start it directly.
 
 This is the model of `direnv allow` and VS Code's Workspace Trust.

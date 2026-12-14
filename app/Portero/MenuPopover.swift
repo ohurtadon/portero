@@ -75,6 +75,9 @@ struct MenuPopover: View {
                                             .lineLimit(1)
                                     }
                                 }
+                                if let manifest = group.manifest {
+                                    ManifestSection(root: group.root, manifest: manifest, model: model)
+                                }
                                 rows(group.rows)
                             }
                             .help(Text(verbatim: group.root))

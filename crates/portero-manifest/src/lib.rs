@@ -8,7 +8,7 @@ pub use model::{
     BadgeTone, Block, Environment, Manifest, Panel, Project, Service, ServiceComponent, ServiceKind,
 };
 pub use trust::TrustHash;
-pub use validation::{ManifestError, ValidatedManifest, parse_manifest};
+pub use validation::{ManifestError, ValidatedManifest, parse_manifest, parse_panel_blocks};
 
 /// Generates the JSON Schema that describes the version 1 manifest format.
 #[must_use]

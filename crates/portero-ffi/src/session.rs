@@ -2,12 +2,15 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use portero_core::{ProcessId, SourceError};
-use portero_daemon::{Daemon, PollingPreferences, StopError, stop_listener};
+use portero_daemon::{Daemon, DaemonState, PollingPreferences, StopError, stop_listener};
 use tokio::runtime::{Builder, Handle};
-use tokio::sync::{broadcast, oneshot, watch};
+use tokio::sync::{Notify, broadcast, oneshot, watch};
 
+use crate::manifest_model::ManifestReview;
+use crate::manifests::{AppManifests, ManifestActionError};
 use crate::model::{ListenerEvent, MenuState, PortRow};
 
 /// Receives live updates on the daemon thread. Return promptly and dispatch UI work to the UI thread.
@@ -80,11 +83,17 @@ pub enum ActionError {
 /// One local daemon session, owned by the app.
 #[derive(uniffi::Object)]
 pub struct PorteroSession {
-    state: Arc<Mutex<MenuState>>,
+    app: Arc<AppState>,
     visible: watch::Sender<bool>,
     preferences: watch::Sender<PollingPreferences>,
     stop: Mutex<Option<oneshot::Sender<()>>>,
     stopping: Mutex<BTreeSet<ProcessId>>,
+}
+
+struct AppState {
+    menu: Mutex<MenuState>,
+    manifests: Mutex<AppManifests>,
+    refresh: Notify,
 }
 
 /// Starts the daemon with the app's current scan preferences.
@@ -97,19 +106,29 @@ pub fn start_daemon(
     observer: Arc<dyn PorteroObserver>,
     preferences: MenuPreferences,
 ) -> Result<Arc<PorteroSession>, StartError> {
-    start(observer, preferences.into(), Daemon::start_system)
+    start(
+        observer,
+        preferences.into(),
+        AppManifests::local(),
+        Daemon::start_system,
+    )
 }
 
 fn start(
     observer: Arc<dyn PorteroObserver>,
     preferences: PollingPreferences,
+    manifests: AppManifests,
     init: impl FnOnce(&Handle, PollingPreferences) -> Result<Daemon, SourceError> + Send + 'static,
 ) -> Result<Arc<PorteroSession>, StartError> {
-    let state = Arc::new(Mutex::new(MenuState::default()));
+    let app = Arc::new(AppState {
+        menu: Mutex::default(),
+        manifests: Mutex::new(manifests),
+        refresh: Notify::new(),
+    });
     let (visible, visibility) = watch::channel(false);
     let (preferences, updates) = watch::channel(preferences);
     let (stop, shutdown) = oneshot::channel();
-    let worker_state = Arc::clone(&state);
+    let worker_state = Arc::clone(&app);
     thread::Builder::new()
         .name("portero-daemon".into())
         .spawn(move || {
@@ -124,7 +143,7 @@ fn start(
         })
         .map_err(|_| StartError::WorkerUnavailable)?;
     Ok(Arc::new(PorteroSession {
-        state,
+        app,
         visible,
         preferences,
         stop: Mutex::new(Some(stop)),
@@ -136,7 +155,34 @@ fn start(
 impl PorteroSession {
     /// Returns the newest read-only state published by this session.
     pub fn current_state(&self) -> MenuState {
-        lock(&self.state).clone()
+        lock(&self.app.menu).clone()
+    }
+
+    /// Reads the redacted command comparison for this discovered manifest revision.
+    ///
+    /// # Errors
+    /// Returns an error if the revision changed or the private store is unavailable.
+    pub fn review_manifest(
+        &self,
+        root: &str,
+        revision: &str,
+    ) -> Result<ManifestReview, ManifestActionError> {
+        lock(&self.app.manifests).review(root, revision)
+    }
+
+    /// Records the user's in-app confirmation for an exact manifest revision.
+    ///
+    /// # Errors
+    /// Returns an error if re-reading the manifest changes its hash or the store rejects the write.
+    pub fn approve_manifest(&self, root: &str, revision: &str) -> Result<(), ManifestActionError> {
+        lock(&self.app.manifests).approve(root, revision)?;
+        self.app.refresh.notify_one();
+        Ok(())
+    }
+
+    /// Resolves an opaque panel value after an explicit Reveal action in the app.
+    pub fn reveal_panel_value(&self, root: &str, id: &str) -> Option<String> {
+        lock(&self.app.manifests).reveal(root, id)
     }
 
     /// Tells the daemon whether the popover is visible so it can choose its polling rate.
@@ -205,7 +251,7 @@ impl PorteroSession {
 
 impl PorteroSession {
     fn row(&self, id: &str) -> Result<PortRow, ActionError> {
-        let state = lock(&self.state);
+        let state = lock(&self.app.menu);
         let snapshot = state
             .snapshot
             .as_ref()
@@ -236,25 +282,25 @@ fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn worker(
     observer: &dyn PorteroObserver,
-    state: &Mutex<MenuState>,
+    app: &Arc<AppState>,
     mut preferences: watch::Receiver<PollingPreferences>,
     visibility: watch::Receiver<bool>,
     shutdown: oneshot::Receiver<()>,
     init: impl FnOnce(&Handle, PollingPreferences) -> Result<Daemon, SourceError>,
 ) {
     let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {
-        publish_failure(observer, state);
+        publish_failure(observer, &app.menu);
         return;
     };
     let initial = preferences.borrow_and_update().clone();
     let Ok(daemon) = init(runtime.handle(), initial) else {
-        publish_failure(observer, state);
+        publish_failure(observer, &app.menu);
         return;
     };
     runtime.block_on(forward(
         daemon,
         observer,
-        state,
+        app,
         preferences,
         visibility,
         shutdown,
@@ -264,13 +310,15 @@ fn worker(
 async fn forward(
     daemon: Daemon,
     observer: &dyn PorteroObserver,
-    state: &Mutex<MenuState>,
+    app: &Arc<AppState>,
     mut preferences: watch::Receiver<PollingPreferences>,
     mut visibility: watch::Receiver<bool>,
     mut shutdown: oneshot::Receiver<()>,
 ) {
     let mut snapshots = daemon.subscribe_state();
     let mut events = daemon.subscribe_events();
+    let mut manifest_poll = tokio::time::interval(Duration::from_secs(2));
+    manifest_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     daemon.set_popover_open(*visibility.borrow_and_update());
     let stopped = loop {
         tokio::select! {
@@ -292,8 +340,16 @@ async fn forward(
                 if changed.is_err() {
                     break false;
                 }
-                let next = MenuState::from(&*snapshots.borrow_and_update());
-                publish(observer, state, next);
+                let current = snapshots.borrow_and_update().clone();
+                refresh_manifests(app, observer, current).await;
+            }
+            _ = manifest_poll.tick() => {
+                let current = snapshots.borrow().clone();
+                refresh_manifests(app, observer, current).await;
+            }
+            () = app.refresh.notified() => {
+                let current = snapshots.borrow().clone();
+                refresh_manifests(app, observer, current).await;
             }
             update = events.recv() => match update {
                 Ok(update) => observer.events_received(update.events.iter().map(ListenerEvent::from).collect()),
@@ -304,7 +360,20 @@ async fn forward(
     };
     let _ = daemon.shutdown().await;
     if !stopped {
-        publish_failure(observer, state);
+        publish_failure(observer, &app.menu);
+    }
+}
+
+async fn refresh_manifests(
+    app: &Arc<AppState>,
+    observer: &dyn PorteroObserver,
+    state: DaemonState,
+) {
+    let files = Arc::clone(app);
+    if let Ok(next) =
+        tokio::task::spawn_blocking(move || lock(&files.manifests).refresh(&state)).await
+    {
+        publish(observer, &app.menu, next);
     }
 }
 
@@ -355,26 +424,31 @@ mod tests {
         let (states, received_states) = mpsc::channel();
         let (events, received_events) = mpsc::channel();
         let observer = Arc::new(RecordingObserver { states, events });
-        let session = start(observer, PollingPreferences::default(), |handle, _| {
-            let mut first = Some(Snapshot {
-                no_project: vec![SnapshotListener {
-                    listener: Listener {
-                        port: 3000,
-                        protocol: Protocol::Tcp,
-                        addresses: vec!["127.0.0.1".parse().unwrap()],
-                        process: ProcessId { pid: 100, start: 1 },
-                    },
-                    process: None,
-                    category: Category::Development,
-                    http: None,
-                    container: None,
-                }],
-                ..Snapshot::default()
-            });
-            Ok(Daemon::start(handle, move || {
-                Ok(first.take().unwrap_or_default())
-            }))
-        })
+        let session = start(
+            observer,
+            PollingPreferences::default(),
+            AppManifests::default(),
+            |handle, _| {
+                let mut first = Some(Snapshot {
+                    no_project: vec![SnapshotListener {
+                        listener: Listener {
+                            port: 3000,
+                            protocol: Protocol::Tcp,
+                            addresses: vec!["127.0.0.1".parse().unwrap()],
+                            process: ProcessId { pid: 100, start: 1 },
+                        },
+                        process: None,
+                        category: Category::Development,
+                        http: None,
+                        container: None,
+                    }],
+                    ..Snapshot::default()
+                });
+                Ok(Daemon::start(handle, move || {
+                    Ok(first.take().unwrap_or_default())
+                }))
+            },
+        )
         .unwrap();
         session.set_popover_open(true);
 
@@ -419,14 +493,60 @@ mod tests {
         let (states, received_states) = mpsc::channel();
         let (events, _received_events) = mpsc::channel();
         let observer = Arc::new(RecordingObserver { states, events });
-        let session = start(observer, PollingPreferences::default(), |_, _| {
-            Err(SourceError::Sockets("fixture error".into()))
-        })
+        let session = start(
+            observer,
+            PollingPreferences::default(),
+            AppManifests::default(),
+            |_, _| Err(SourceError::Sockets("fixture error".into())),
+        )
         .unwrap();
 
         let failure = received_states.recv_timeout(DEADLINE).unwrap();
         assert!(failure.scan_failed);
         assert_eq!(failure.snapshot, None);
         assert_eq!(session.current_state(), failure);
+    }
+
+    #[test]
+    fn reloads_manifest_when_the_daemon_snapshot_is_unchanged() {
+        use std::fs;
+
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        fs::create_dir(root.join(".git")).unwrap();
+        fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        let manifest = root.join("portero.json");
+        fs::write(
+            &manifest,
+            r#"{"version":1,"project":{"name":"Before"},"services":[]}"#,
+        )
+        .unwrap();
+        let snapshot = Snapshot {
+            projects: vec![portero_core::ProjectGroup {
+                project: portero_core::resolve_project(&root).unwrap(),
+                listeners: vec![],
+            }],
+            ..Snapshot::default()
+        };
+        let (states, received) = mpsc::channel();
+        let (events, _received_events) = mpsc::channel();
+        let observer = Arc::new(RecordingObserver { states, events });
+        let session = start(
+            observer,
+            PollingPreferences::default(),
+            AppManifests::default(),
+            |handle, _| Ok(Daemon::start(handle, move || Ok(snapshot.clone()))),
+        )
+        .unwrap();
+        let before = received.recv_timeout(DEADLINE).unwrap();
+        assert_eq!(before.snapshot.unwrap().projects[0].name, "Before");
+        fs::write(
+            &manifest,
+            r#"{"version":1,"project":{"name":"After"},"services":[]}"#,
+        )
+        .unwrap();
+        let after = received.recv_timeout(DEADLINE).unwrap();
+        assert_eq!(after.snapshot.unwrap().projects[0].name, "After");
+        session.stop();
     }
 }

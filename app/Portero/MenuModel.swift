@@ -1,6 +1,7 @@
 import AppKit
 import Darwin
 import Observation
+import SwiftUI
 import UserNotifications
 
 @MainActor
@@ -12,8 +13,13 @@ final class MenuModel {
     private(set) var notificationPermissionFailed = false
     private(set) var requestingNotificationPermission = false
     private(set) var actionMessage: String?
+    private(set) var manifestReview: ManifestReview?
+    private(set) var approvingManifest = false
+    private(set) var popoverOpen = false
     private(set) var stopping: Set<UInt32> = []
     @ObservationIgnored private var session: PorteroSession?
+    @ObservationIgnored private var reviewRequest: UUID?
+    @ObservationIgnored private var reviewWindow: NSWindow?
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     private enum Key {
@@ -49,7 +55,77 @@ final class MenuModel {
     }
 
     func setPopoverOpen(_ open: Bool) {
+        popoverOpen = open
         session?.setPopoverOpen(open: open)
+    }
+
+    func stageManifestReview(root: String, revision: String) async -> Bool {
+        actionMessage = nil
+        guard let session, !approvingManifest else { return false }
+        let request = UUID()
+        reviewRequest = request
+        do {
+            let review = try await Task.detached {
+                try session.reviewManifest(root: root, revision: revision)
+            }.value
+            guard reviewRequest == request else { return false }
+            manifestReview = review
+            return true
+        } catch {
+            if reviewRequest == request { showManifestError(error) }
+            return false
+        }
+    }
+
+    func approveManifest(_ review: ManifestReview) async -> Bool {
+        guard let session, !approvingManifest else { return false }
+        approvingManifest = true
+        defer { approvingManifest = false }
+        actionMessage = nil
+        do {
+            try await Task.detached {
+                try session.approveManifest(root: review.root, revision: review.revision)
+            }.value
+            manifestReview = nil
+            return true
+        } catch {
+            showManifestError(error)
+            return false
+        }
+    }
+
+    func showManifestReview() {
+        let window: NSWindow
+        if let reviewWindow {
+            window = reviewWindow
+        } else {
+            window = NSWindow(contentViewController: NSHostingController(rootView: ManifestReviewView(model: self)))
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.title = String(localized: "manifest.review-title")
+            window.setContentSize(NSSize(width: 550, height: 440))
+            window.center()
+            reviewWindow = window
+        }
+        NSApplication.shared.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func closeManifestReview() {
+        reviewWindow?.close()
+        manifestReview = nil
+    }
+
+    func revealPanelValue(root: String, id: String) async -> String? {
+        guard let session else { return nil }
+        return await Task.detached { session.revealPanelValue(root: root, id: id) }.value
+    }
+
+    private func showManifestError(_ error: Error) {
+        switch error {
+        case ManifestActionError.Stale: actionMessage = String(localized: "manifest.review-stale")
+        default: actionMessage = String(localized: "manifest.store-unavailable")
+        }
     }
 
     var probeHTTP: Bool {

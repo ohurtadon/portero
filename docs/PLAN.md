@@ -110,11 +110,11 @@ Goal: projects declare their services, and the user can start them safely.
 
 ### M3.2 PR · Manifest discovery and trust in the app
 
-- [ ] Discover `portero.json` at each project root; reload on change.
-- [ ] Trust store at `~/Library/Application Support/Portero/trust.json` (`0600`), keyed by repository path and hash.
-- [ ] A manifest service claims a port only if the listening process is inside its repository (or a container of its compose project).
-- [ ] Show manifest services and trust state in the app. An untrusted manifest shows its information and a "Trust" button. When commands change, show the diff and ask again.
-- [ ] Fixed panels rendered as typed blocks (design, section 5.3), `secret` hidden until clicked.
+- [x] Discover `portero.json` at each project root and reload it independently of listener changes.
+- [x] Persist approvals in `~/Library/Application Support/Portero/trust.json` (`0600`), with the canonical repository path and executable hash.
+- [x] Match declared endpoints to unambiguous listeners owned by the repository or its Compose project.
+- [x] Show declared services and trust state, with an app-only approval flow that previews command changes and checks the reviewed revision again before saving.
+- [x] Render inline and file-backed panels as typed blocks. Reveal secret values and table cells only through an explicit action.
 
 ### M3.3 PR · Trusted service execution and logs
 
