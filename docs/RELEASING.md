@@ -38,9 +38,11 @@ The signing identity is read from the certificate, so there is no secret for it.
 
 ```bash
 git switch main && git pull --ff-only
-git tag -s vX.Y.Z -m "Portero X.Y.Z"
+git tag -a vX.Y.Z -m "Portero X.Y.Z"
 git push origin vX.Y.Z
 ```
+
+The tag is annotated but not signed. What protects the release is who can create the tag (the ruleset in the setup above), the on-`main` check in the workflow and the approval of the `release` environment; the workflow never verifies a tag signature. If you later sign tags with an SSH key, use `git tag -s` and upload the key to GitHub as a signing key so the tag shows as *Verified*.
 
 4. The workflow creates a draft release with the DMG and `SHA256SUMS`. Download the DMG on a clean Mac, check it (below), edit the notes and publish.
 
