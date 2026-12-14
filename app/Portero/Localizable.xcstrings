@@ -1,6 +1,104 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "service.action-failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The service action failed." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La acción del servicio falló." } }
+      }
+    },
+    "service.app-unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open the required app and try again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abre la aplicación requerida e inténtalo de nuevo." } }
+      }
+    },
+    "service.busy" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Working…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "En curso…" } }
+      }
+    },
+    "service.busy-error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The service is already active or an action is in progress." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El servicio ya está activo o hay una acción en curso." } }
+      }
+    },
+    "service.cannot-stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Portero cannot stop this service from the manifest." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Portero no puede detener este servicio desde el manifiesto." } }
+      }
+    },
+    "service.dependency-unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start the required services and try again." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Inicia los servicios requeridos e inténtalo de nuevo." } }
+      }
+    },
+    "service.logs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Logs" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Registros" } }
+      }
+    },
+    "service.logs-title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Service Logs" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Registros del servicio" } }
+      }
+    },
+    "service.logs-unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Logs are unavailable." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los registros no están disponibles." } }
+      }
+    },
+    "service.partial" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Partial" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Parcial" } }
+      }
+    },
+    "service.refresh-logs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Refresh Logs" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Actualizar registros" } }
+      }
+    },
+    "service.restart" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Restart" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Reiniciar" } }
+      }
+    },
+    "service.running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Running" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "En ejecución" } }
+      }
+    },
+    "service.stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stopped" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detenido" } }
+      }
+    },
     "manifest.approve" : {
       "extractionState" : "manual",
       "localizations" : {

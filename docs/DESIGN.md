@@ -58,6 +58,7 @@ Portero                                   12 ports   ⚙︎
 - **Notifications** (opt in): a development listener disappeared during live polling. Manifest-backed notifications in M3 cover service failures, port conflicts and manifest changes that need approval.
 - **Settings**: open at login through `SMAppService`, ports or process names to ignore, HTTP probing on/off, and an adaptive or fixed polling interval. Process names match exactly without ASCII case sensitivity. Scan changes apply to the running daemon.
 - **Manifest review**: show declared services as soon as the project is detected. Open a separate review window for the selected repository with its current executable fields and the previous approval when commands change. Reveal and copy controls are available for deliberately selected panel secrets.
+- **Manifest service actions**: show stopped, running and partial states. A trusted manifest enables Start, Stop and Restart when the action applies. Logs opens a separate read-only window with the latest local output and a refresh control.
 - **Localization**: English is the base language; Spanish is the first translation (Xcode String Catalogs).
 
 ## 3. Architecture
@@ -211,7 +212,7 @@ At the repository root, versioned in git. The [JSON Schema](../schema/portero.sc
 - `cwd` is relative to the repository root and defaults to `.`. Each resolved directory stays inside the repository, including when a path contains parent components or symlinks.
 - `url` (of a service or a component) must be `http` or `https`; any other scheme is rejected when the manifest is validated, since an untrusted manifest's links can still be opened.
 - Optional `env` (string pairs). Values are never shown in the interface.
-- `requires` (other service `id`s) and `requires_app` (warn when Docker is not running, instead of launching).
+- `requires` lists other service IDs that must be running before Start or Restart. `requires_app` checks for a running macOS app by name or bundle ID (including `Docker` for Docker Desktop) before running a command. Missing requirements are reported in the menu. The user starts the required services and apps.
 - A manifest service **claims a port only if the listening process lives inside the repository** (or is a container of its compose project). A 3000 from another repository is never confused with it.
 - `panels`: supply either a `blocks` array or a repository-relative `source` file (section 5.3). Portero checks the source path during validation and resolves it again before reading a generated file.
 - Validation reports a field path and, for JSON decoding errors, the line and column. Diagnostics describe invalid inputs without reproducing their values.
@@ -282,24 +283,25 @@ The main risk: an agent under prompt injection, or a third-party repository you 
 2. **Trust is bound to content.** Portero stores the SHA-256 of the normalized executable part (`id`, `cwd`, `start`, `stop`, `env` and `kind` of each service), together with the canonical repository path. The digest uses a versioned prefix and compact JSON. Services are sorted by ID, environment keys are sorted, argument order is preserved, and working directories are canonicalized and encoded relative to the repository. A change to these executable fields requires approval again. Presentation fields such as names, URLs and panels are outside the digest.
 3. **Only the user grants trust**, in the app's interface. The review shows masked argument arrays, working directories, kinds and environment names. Before recording an approval, the app reads the manifest again and compares the executable hash with the version shown for approval.
 4. Trust records live in `~/Library/Application Support/Portero/trust.json` (`0600`) within a private directory (`0700`). Writes replace the file atomically, and a missing or unreadable approval never grants trust. The store keeps only the hash and the masked command comparison required for subsequent reviews.
-5. Before launching, revalidate the manifest and its working directory, compare the current hash with the repository's trust record, then resolve the executable from the user's `PATH` and start it directly.
+5. Before launching any start or stop command, revalidate the manifest and its working directory and compare the current hash with the repository's trust record. Resolve executable names through the app's inherited `PATH` and execute the argument array directly. Restart checks approval again before its start command.
 
 This is the model of `direnv allow` and VS Code's Workspace Trust.
 
 ## 7. Launched processes and logs
 
-- Each `process` service is launched in its own process group, with output to `~/Library/Logs/Portero/<project>/<id>.log` (a header per launch, rotated at 5 MiB).
-- Stopping: `SIGTERM` to the group and, after 5 s, `SIGKILL`.
-- Quitting Portero does **not** stop services: when it comes back, it recognizes them by port.
+- Each service command runs in its own process group. A `process` start command stays in the foreground to retain group ownership. Stop runs its optional approved stop command, then sends `SIGTERM` to the owned group and escalates to `SIGKILL` after 5 s.
+- A separate Portero log writer saves output to `~/Library/Logs/Portero/<project>/<id>.log`. The project directory combines a readable name and a digest of the canonical root so projects with the same name have separate logs. Service IDs with characters unsuitable for filenames use a digest. Logs have a header per launch and rotate at 5 MiB, retaining one previous segment. The viewer shows the most recent 256 KiB.
+- Services and their log writers can keep running when Portero quits. After reopening, Portero recognizes services by their ports. Confirmed listener stop is available for externally observed processes, including ones from a previous Portero session.
 - Stopping a listener Portero did not launch requires confirmation in the interface. A fresh scan checks that the selected `(pid, start)` still owns the listening port before `SIGTERM`. Before each signal, Portero checks the process's identity and user again. After five seconds it sends `SIGKILL` only if the same process still belongs to the current user. This action targets one process and leaves its process group alone. It is available only in the app.
 - Shared Docker forwarders can hold ports for multiple containers. The listener stop operation rejects them, including when their engine metadata is unavailable. Container lifecycle actions arrive with trusted services in M3.
-- `stack`: `start` runs until it exits; the status is derived from its components (all up → running, some → partial).
+- `stack`: the approved `start` and `stop` commands run until they exit. Status comes from matching declared ports (all up → running, some → partial). A stack without port declarations is tracked for the current Portero session after a successful start.
 
 ## 8. Privacy and security
 
 - Nothing leaves the machine: no network except HTTP probing on `127.0.0.1` and the Docker socket.
 - The socket only accepts the same user; state files are `0600`/`0700`.
 - `env` values and `secret` blocks are never written to logs, nor printed by the CLI without an explicit `--reveal` (the CLI is run by the user; MCP has no such option).
+- Service output passes through a local redactor before it reaches the private log files (`0600`, under directories with mode `0700`). The filter covers literal manifest environment values, hidden panel values and recognized sensitive argument values, including when they span reads.
 - Command lines may carry secrets (`--token=…`). The core provides an argument list for display and export that masks values for common sensitive names (`token`, `key`, `secret`, `password`). It matches names case-insensitively, including names such as `api-key` and `clientSecret`, in inline assignments and flags with separate values. The interface also truncates command lines.
 
 ## 9. Distribution and platform

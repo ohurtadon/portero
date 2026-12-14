@@ -16,6 +16,8 @@ use crate::manifest_model::{
     ManifestService, ManifestView, PanelBlock, PanelCell, PanelTone, TrustStatus,
 };
 use crate::model::{MenuGroup, MenuState};
+use crate::service_control::{ServiceError, ServiceState};
+use crate::service_runner::ApprovedService;
 use crate::trust_store::{TrustRecord, TrustRecords, TrustStore};
 
 const FILE_LIMIT: u64 = 1024 * 1024;
@@ -205,6 +207,76 @@ impl AppManifests {
             .values()
             .find(|(key, _)| *key == id)
             .map(|(_, value)| value.clone())
+    }
+
+    pub(crate) fn approved_service(
+        &self,
+        root: &str,
+        id: &str,
+        revision: &str,
+    ) -> Result<ApprovedService, ServiceError> {
+        let loaded = self
+            .current(root, revision)
+            .map_err(|_| ServiceError::Untrusted)?;
+        let record = self.records().map_err(|_| ServiceError::Untrusted)?;
+        if record
+            .get(root)
+            .is_none_or(|record| record.hash != revision)
+        {
+            return Err(ServiceError::Untrusted);
+        }
+        let (index, service) = loaded
+            .manifest
+            .manifest()
+            .services
+            .iter()
+            .enumerate()
+            .find(|(_, service)| service.id == id)
+            .ok_or(ServiceError::Unavailable)?;
+        let mut next = 0;
+        let mut secrets = SecretProjection {
+            previous: BTreeMap::new(),
+            current: BTreeMap::new(),
+            next: &mut next,
+        };
+        loaded.project(&Ok(record), None, &mut secrets);
+        let mut redactions: BTreeSet<_> = secrets
+            .current
+            .into_values()
+            .map(|(_, value)| value)
+            .collect();
+        for declaration in &loaded.manifest.manifest().services {
+            redactions.extend(declaration.env.values().values().cloned());
+            for command in std::iter::once(&declaration.start).chain(&declaration.stop) {
+                let masked = CommandLine::from(command.clone()).masked_arguments();
+                for (raw, filtered) in command.iter().zip(masked) {
+                    if raw != &filtered {
+                        redactions.insert(raw.clone());
+                        if let Some((_, value)) = raw.split_once('=') {
+                            redactions.insert(value.into());
+                        }
+                    }
+                }
+            }
+        }
+        redactions.remove("");
+        Ok(ApprovedService {
+            repository: loaded.manifest.repository().into(),
+            id: id.into(),
+            directory: loaded
+                .manifest
+                .service_directory(index)
+                .ok_or(ServiceError::Unavailable)?
+                .into(),
+            start: service.start.clone(),
+            stop: service.stop.clone(),
+            env: service.env.values().clone(),
+            redactions,
+            stack: matches!(service.kind, ServiceKind::Stack),
+            requires: service.requires.clone(),
+            requires_app: service.requires_app.clone(),
+            has_ports: service.port.is_some() || !service.components.is_empty(),
+        })
     }
 
     fn current(&self, root: &str, expected: &str) -> Result<Loaded, ManifestActionError> {
@@ -436,11 +508,29 @@ fn services(manifest: &ValidatedManifest, live: Option<&ProjectGroup>) -> Vec<Ma
                 url: component.url.clone(),
                 listening: listening(component.port.get()),
             });
+            let endpoints: Vec<_> = own_port.into_iter().chain(components).collect();
+            let stack = matches!(service.kind, ServiceKind::Stack);
+            let active = endpoints
+                .iter()
+                .filter(|endpoint| endpoint.listening)
+                .count();
+            let state = if active == 0 {
+                ServiceState::Stopped
+            } else if stack && active < endpoints.len() {
+                ServiceState::Partial
+            } else {
+                ServiceState::Running
+            };
+            let has_stack_stop = stack && service.stop.is_some();
             ManifestService {
                 id: service.id.clone(),
                 name: service.name.clone(),
                 url: service.url.clone(),
-                endpoints: own_port.into_iter().chain(components).collect(),
+                endpoints,
+                state,
+                can_stop: has_stack_stop && active > 0,
+                has_stack_stop,
+                has_logs: false,
             }
         })
         .collect()

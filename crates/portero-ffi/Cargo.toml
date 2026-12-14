@@ -18,12 +18,14 @@ path = "src/bin/bindgen_swift.rs"
 required-features = ["bindgen"]
 
 [dependencies]
+aho-corasick = "1"
 cap-std = "4"
 portero-core = { path = "../portero-core" }
 portero-daemon = { path = "../portero-daemon" }
 portero-manifest = { path = "../portero-manifest" }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tempfile = "3"
 thiserror.workspace = true
 tokio.workspace = true
@@ -31,6 +33,7 @@ uniffi.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+rustix = { version = "1", features = ["event", "fs", "process"] }
 
 [lints]
 workspace = true

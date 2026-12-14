@@ -16,10 +16,13 @@ final class MenuModel {
     private(set) var manifestReview: ManifestReview?
     private(set) var approvingManifest = false
     private(set) var popoverOpen = false
+    private(set) var actingServices: Set<[String]> = []
     private(set) var stopping: Set<UInt32> = []
     @ObservationIgnored private var session: PorteroSession?
     @ObservationIgnored private var reviewRequest: UUID?
     @ObservationIgnored private var reviewWindow: NSWindow?
+    @ObservationIgnored private var logWindow: NSWindow?
+    var selectedLog: ServiceLogTarget?
     @ObservationIgnored private let defaults = UserDefaults.standard
 
     private enum Key {
@@ -114,6 +117,55 @@ final class MenuModel {
     func closeManifestReview() {
         reviewWindow?.close()
         manifestReview = nil
+    }
+
+    func actOnService(root: String, service: ManifestService, revision: String, action: ServiceAction) async {
+        let key = [root, service.id]
+        guard let session, actingServices.insert(key).inserted else { return }
+        defer { actingServices.remove(key) }
+        actionMessage = nil
+        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.flatMap { app in
+            var names = [app.localizedName, app.bundleIdentifier].compactMap { $0 }
+            if app.bundleIdentifier == "com.docker.docker" { names.append("Docker") }
+            return names
+        }
+        do {
+            try await Task.detached(priority: .userInitiated) {
+                try session.actOnService(root: root, id: service.id, revision: revision, action: action, runningApps: apps)
+            }.value
+        } catch {
+            switch error {
+            case ServiceError.Untrusted: actionMessage = String(localized: "manifest.review-stale")
+            case ServiceError.DependencyUnavailable: actionMessage = String(localized: "service.dependency-unavailable")
+            case ServiceError.AppUnavailable: actionMessage = String(localized: "service.app-unavailable")
+            case ServiceError.Busy: actionMessage = String(localized: "service.busy-error")
+            case ServiceError.CannotStop: actionMessage = String(localized: "service.cannot-stop")
+            default: actionMessage = String(localized: "service.action-failed")
+            }
+        }
+    }
+
+    func showServiceLog(root: String, service: ManifestService) {
+        selectedLog = ServiceLogTarget(root: root, id: service.id, name: service.name)
+        let window: NSWindow
+        if let logWindow {
+            window = logWindow
+        } else {
+            window = NSWindow(contentViewController: NSHostingController(rootView: ServiceLogView(model: self)))
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.title = String(localized: "service.logs-title")
+            window.setContentSize(NSSize(width: 640, height: 430))
+            window.center()
+            logWindow = window
+        }
+        NSApplication.shared.activate()
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    func readServiceLog(_ target: ServiceLogTarget) async -> String? {
+        guard let session else { return nil }
+        return await Task.detached { try? session.serviceLog(root: target.root, id: target.id) }.value
     }
 
     func revealPanelValue(root: String, id: String) async -> String? {

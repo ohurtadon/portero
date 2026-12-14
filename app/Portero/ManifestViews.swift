@@ -33,10 +33,14 @@ struct ManifestSection: View {
             }
             ForEach(manifest.services, id: \.id) { service in
                 VStack(alignment: .leading, spacing: 4) {
-                    if let url = service.url {
-                        ManifestLink(label: service.name, address: url).fontWeight(.medium)
-                    } else {
-                        Text(verbatim: service.name).fontWeight(.medium)
+                    HStack(alignment: .firstTextBaseline) {
+                        if let url = service.url {
+                            ManifestLink(label: service.name, address: url).fontWeight(.medium)
+                        } else {
+                            Text(verbatim: service.name).fontWeight(.medium)
+                        }
+                        Spacer()
+                        Text(serviceStatus(service.state)).foregroundStyle(.secondary)
                     }
                     ForEach(service.endpoints, id: \.id) { endpoint in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -54,6 +58,7 @@ struct ManifestSection: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    serviceActions(service)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -83,6 +88,38 @@ struct ManifestSection: View {
         case .invalid: "manifest.invalid"
         case .storeUnavailable: "manifest.store-unavailable"
         }
+    }
+
+    private func serviceStatus(_ state: ServiceState) -> LocalizedStringKey {
+        switch state {
+        case .stopped: "service.stopped"
+        case .running: "service.running"
+        case .partial: "service.partial"
+        case .busy: "service.busy"
+        }
+    }
+
+    private func serviceActions(_ service: ManifestService) -> some View {
+        let busy = service.state == .busy || model.actingServices.contains([root, service.id])
+        return HStack(spacing: 6) {
+            HStack(spacing: 6) {
+                if service.state == .stopped || service.state == .busy {
+                    Button("manifest.start") { run(service, action: .start) }
+                } else {
+                    Button("manifest.stop") { run(service, action: .stop) }.disabled(!service.canStop)
+                    Button("service.restart") { run(service, action: .restart) }.disabled(!service.canStop)
+                }
+            }
+            .disabled(busy || model.state.scanFailed || manifest.status != .trusted)
+            if service.hasLogs {
+                Button("service.logs") { model.showServiceLog(root: root, service: service) }
+            }
+        }
+    }
+
+    private func run(_ service: ManifestService, action: ServiceAction) {
+        guard manifest.status == .trusted, let revision = manifest.revision else { return }
+        Task { await model.actOnService(root: root, service: service, revision: revision, action: action) }
     }
 
     @ViewBuilder private func panelBlock(_ block: PanelBlock) -> some View {
@@ -139,6 +176,52 @@ struct ManifestSection: View {
         case .warn: "exclamationmark.triangle"
         case .error: "xmark.circle"
         }
+    }
+}
+
+struct ServiceLogTarget: Equatable {
+    let root: String
+    let id: String
+    let name: String
+}
+
+struct ServiceLogView: View {
+    let model: MenuModel
+    @State private var contents: String?
+    @State private var refresh = 0
+
+    var body: some View {
+        if let target = model.selectedLog {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(verbatim: target.name).font(.headline)
+                    Spacer()
+                    Button("service.refresh-logs", systemImage: "arrow.clockwise") { refresh += 1 }
+                }
+                Divider()
+                ScrollView([.vertical, .horizontal]) {
+                    if let contents {
+                        Text(verbatim: contents).font(.system(.caption, design: .monospaced))
+                            .textSelection(.enabled)
+                    } else {
+                        Text("service.logs-unavailable").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .padding(16)
+            .frame(minWidth: 440, minHeight: 280)
+            .task(id: LogRequest(target: target, refresh: refresh)) {
+                contents = nil
+                let latest = await model.readServiceLog(target)
+                if !Task.isCancelled { contents = latest }
+            }
+        }
+    }
+
+    private struct LogRequest: Equatable {
+        let target: ServiceLogTarget
+        let refresh: Int
     }
 }
 
