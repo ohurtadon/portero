@@ -5,7 +5,7 @@
 #   no area: picks the areas from what changed against origin/main (plus uncommitted and untracked files).
 #   --all    every area.
 #   --list   prints what would run, without running anything.
-#   Areas: rust, app, site, cask, harness.
+#   Areas: rust, app, site, cask, licenses, harness.
 #
 # An area whose files do not exist yet (no Cargo.toml, no app/) is reported as SKIPPED, not as a failure.
 # An area whose files exist but whose tool is missing (cargo, node) is a FAIL: it could not be checked.
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ALL_AREAS="rust app site cask harness"
+ALL_AREAS="rust app site cask licenses harness"
 
 LIST=0
 ALL=0
@@ -49,6 +49,9 @@ areas_of() {
     esac
     case "$path" in
       packaging/*|scripts/make-cask.sh|scripts/package-release.sh|app/Portero.xcodeproj/*) add cask ;;
+    esac
+    case "$path" in
+      Cargo.toml|Cargo.lock|crates/*/Cargo.toml|deny.toml|about.toml|about.hbs|THIRD-PARTY-LICENSES.txt|scripts/third-party-licenses.sh) add licenses ;;
     esac
     case "$path" in
       .claude/*|scripts/verify.sh|.github/workflows/*) add harness ;;
@@ -163,6 +166,19 @@ area_cask() {
   if [ ! -d "$ROOT/packaging/homebrew" ]; then skipped cask "template and generator" "no packaging/homebrew yet"; return; fi
   if ! command -v ruby >/dev/null 2>&1 && [ "$LIST" -eq 0 ]; then missing cask "template and generator" "packaging/homebrew exists but ruby is not on PATH"; return; fi
   step cask . "template and generator" "scripts/make-cask.sh --check"
+}
+
+area_licenses() {
+  if [ ! -f "$ROOT/deny.toml" ]; then skipped licenses "license policy and notices" "no deny.toml yet"; return; fi
+  if [ "$LIST" -eq 0 ]; then
+    if ! command -v cargo >/dev/null 2>&1; then missing licenses "license policy and notices" "cargo is not on PATH (see the onboarding skill)"; return; fi
+    if ! command -v cargo-deny >/dev/null 2>&1 || ! command -v cargo-about >/dev/null 2>&1; then
+      missing licenses "license policy and notices" "cargo-deny and cargo-about are required: brew install cargo-deny cargo-about"
+      return
+    fi
+  fi
+  step licenses . "policy" "cargo deny --locked check licenses sources"
+  step licenses . "third-party notices" "scripts/third-party-licenses.sh --check"
 }
 
 area_harness() {

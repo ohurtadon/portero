@@ -5,6 +5,7 @@ How a version becomes a signed, notarized DMG on GitHub. The pipeline is [`relea
 ## What a release contains
 
 - `Portero-<version>.dmg`: the universal (arm64 and x86_64) app, signed with a Developer ID Application certificate, notarized and stapled, next to an `Applications` link.
+- Inside the app, `Contents/Resources`: `LICENSE-MIT`, `LICENSE-APACHE` and `THIRD-PARTY-LICENSES.txt`, the notices of the bundled crates (the packaging script refuses to run without them).
 - `SHA256SUMS`: the checksum of the DMG.
 - `portero.rb`: the Homebrew cask for this version, generated from `SHA256SUMS` (see "Publishing the Homebrew cask").
 - Inside the app, `Contents/Helpers/portero`: the universal CLI, signed with the app. Settings links it into `/usr/local/bin`; the Homebrew cask links it into Homebrew's `bin` directory.

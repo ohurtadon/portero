@@ -143,6 +143,17 @@ APP="$STAGE/$APP_NAME.app"
 mkdir -p "$APP/Contents/Helpers"
 cp "$WORK/cli/portero" "$APP/Contents/Helpers/portero"
 
+# The licenses travel with the app: MIT, Apache-2.0 and the other licenses of the bundled crates require their
+# notices to ship with the binary. CI keeps THIRD-PARTY-LICENSES.txt in step with Cargo.lock.
+mkdir -p "$APP/Contents/Resources"
+for notice in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt; do
+  if [ ! -f "$ROOT/$notice" ]; then
+    echo "$notice is missing: the release must ship the license notices." >&2
+    exit 1
+  fi
+  cp "$ROOT/$notice" "$APP/Contents/Resources/$notice"
+done
+
 # A release must run on both Apple silicon and Intel Macs, so check both executables are universal.
 for binary in "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/Helpers/portero"; do
   archs="$(xcrun lipo -archs "$binary" | tr ' ' '\n' | sort | tr '\n' ' ')"
