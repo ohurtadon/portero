@@ -93,6 +93,20 @@ final class MenuModel {
         syncFavorites()
     }
 
+    /// The manifest service that declares `port`, if the manifest has one.
+    func service(on port: UInt16, in manifest: ManifestView?) -> ManifestService? {
+        manifest?.services.first { $0.endpoints.contains { $0.port == port } }
+    }
+
+    /// The name shown for a listener: the manifest service that declares its port, then the title
+    /// of an agent's annotation, then the container or process name. The process name alone is
+    /// rarely useful (`node` for every dev server).
+    func displayName(_ row: PortRow, manifest: ManifestView?) -> String? {
+        if let name = service(on: row.port, in: manifest)?.name, !name.isEmpty { return name }
+        if let title = row.annotations.first?.title, !title.isEmpty { return title }
+        return row.container?.name ?? row.processName
+    }
+
     /// Refreshes the stored names of favorites that are listening and finds the closed ones. With
     /// no snapshot yet nothing is known, so nothing is reported closed.
     private func syncFavorites() {
@@ -102,15 +116,17 @@ final class MenuModel {
             return
         }
         var live: [FavoritePort] = []
-        func add(_ rows: [PortRow], scope: String, project: String) {
+        func add(_ rows: [PortRow], scope: String, project: String, manifest: ManifestView? = nil) {
             live += rows.map {
                 FavoritePort(
                     scope: scope, port: $0.port, project: project,
-                    label: $0.container?.name ?? $0.processName, process: $0.processName
+                    label: displayName($0, manifest: manifest), process: $0.processName
                 )
             }
         }
-        for group in snapshot.projects { add(group.rows, scope: group.scope, project: group.name) }
+        for group in snapshot.projects {
+            add(group.rows, scope: group.scope, project: group.name, manifest: group.manifest)
+        }
         for group in snapshot.dockerGroups {
             let runtime = String(localized: group.runtime == .desktop ? "group.docker-desktop" : "group.orbstack")
             add(group.rows, scope: group.scope, project: group.composeProject ?? runtime)
