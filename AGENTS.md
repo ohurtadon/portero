@@ -43,7 +43,7 @@ Tooling for Claude Code lives in `.claude/` and `scripts/`:
 - **Skills**: `new-branch` (start work from an up-to-date `main`), `close-task` (validate, update the plan, open the PR ready for review, and request and wait for Codex Code Review), `merge-pr` (merge only when the owner asks and the PR is open, green and reviewed) and `onboarding` (check a machine's tools).
 - **PR and issue bodies** are written to a file with the file tool and passed with `--body-file`; shell heredocs and `--body "…"` mangle backticks and `$`.
 - **Subagent `pr-reviewer`**: read-only review of the diff against `origin/main` with the rules below.
-- **`scripts/verify.sh`**: validates the areas the diff touches (`--all` for everything, `--list` to see what would run). Areas without code yet are skipped; an area whose tool is missing (`cargo`, `node`) fails, so a green summary always means the checks ran. It loads `~/.cargo/env` itself when `cargo` is not on `PATH`, as happens in non-interactive shells.
+- **`scripts/verify.sh`**: validates the areas the diff touches (`--all` for everything, `--list` to see what would run). Areas without code yet are skipped; an area whose tool is missing (`cargo`, `node`, `cargo-deny`, `cargo-about`) fails, so a green summary always means the checks ran. It loads `~/.cargo/env` itself when `cargo` is not on `PATH`, as happens in non-interactive shells.
 
 The hooks are a convenience inside Claude Code. The GitHub ruleset on `main` is the real protection.
 
@@ -63,6 +63,7 @@ Rules for reviewing a pull request in this repository (used by Codex and any oth
 - **Breaking a public format without bumping its version:** the manifest schema, the `--json` output or the socket protocol.
 - **Core logic without tests:** new or changed detection, classification, trust hash, annotation expiry or process stop.
 - **Hard-coded user-facing strings in the app** (they belong in String Catalogs).
+- **A new dependency under a license `deny.toml` does not allow**, or a change to `Cargo.lock` without regenerating `THIRD-PARTY-LICENSES.txt`.
 
 **Do not flag:**
 - Style that `rustfmt` or `clippy` already covers.

@@ -50,4 +50,6 @@ Licensed under either of
 
 at your option.
 
+Portero includes open source crates under their own licenses; their notices are in [`THIRD-PARTY-LICENSES.txt`](THIRD-PARTY-LICENSES.txt) and inside the app bundle (`Contents/Resources`).
+
 Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in the work by you, as defined in the Apache-2.0 license, shall be dual licensed as above, without any additional terms or conditions.

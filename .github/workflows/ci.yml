@@ -71,6 +71,20 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test -p portero-core -p portero-manifest -p portero-cli -p portero-daemon
 
+  # Every dependency that ships must be under an allowed license (deny.toml), and THIRD-PARTY-LICENSES.txt, which
+  # the app bundles, must match Cargo.lock. The tools are pinned: a new cargo-about can change the output.
+  licenses:
+    name: licenses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny@0.22.3,cargo-about@0.9.3
+      - run: scripts/verify.sh licenses
+
   # The Claude Code hooks guard main and secrets; their tests keep a broken hook from merging.
   # Node comes preinstalled on the runner; the shell expands the glob, so any supported Node works.
   harness:
