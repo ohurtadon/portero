@@ -87,10 +87,10 @@ Goal: the app replaces running `portero ls` by hand.
 
 ### M2.3 PR · Listener actions and preferences
 
-- [ ] Stop a process: `SIGTERM`, then `SIGKILL` after 5 s.
-- [ ] Expose synchronous actions through UniFFI (`open`, `stop`, `reveal`) and add the popover actions (open, copy URL, reveal in Finder, open terminal, stop with confirmation).
-- [ ] Notifications: a listener disappeared while the app was watching it (refined in M3 to manifest services).
-- [ ] Settings: open at login (`SMAppService`), ignored ports and processes, HTTP probing on/off, polling interval.
+- [x] Stop a process: `SIGTERM`, then `SIGKILL` after 5 s if the same process is still running.
+- [x] Expose synchronous listener actions through UniFFI and add the popover actions (open, copy URL, reveal in Finder, open terminal, stop with confirmation).
+- [x] Notifications: a development listener disappeared while the app was watching it (refined in M3 to manifest services).
+- [x] Settings: open at login (`SMAppService`), ignored ports and processes, HTTP probing on/off, polling interval.
 
 ### M2.4 PR · Docker listener enrichment
 

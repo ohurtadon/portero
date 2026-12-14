@@ -1,12 +1,15 @@
+import AppKit
 import SwiftUI
+import UserNotifications
 
 @main
 struct PorteroApp: App {
     @State private var model = MenuModel()
+    @NSApplicationDelegateAdaptor(NotificationDelegate.self) private var notificationDelegate
 
     var body: some Scene {
         MenuBarExtra {
-            MenuPopover(state: model.state)
+            MenuPopover(model: model)
                 .background(PopoverVisibility { model.setPopoverOpen($0) })
         } label: {
             HStack(spacing: 4) {
@@ -21,5 +24,22 @@ struct PorteroApp: App {
             .accessibilityValue(Text(verbatim: model.state.snapshot?.developmentCount.formatted() ?? ""))
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            PreferencesView(model: model)
+        }
+    }
+}
+
+final class NotificationDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list]
     }
 }

@@ -10,6 +10,9 @@ repository.workspace = true
 portero-core = { path = "../portero-core" }
 tokio.workspace = true
 
+[target.'cfg(unix)'.dependencies]
+sysinfo.workspace = true
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 

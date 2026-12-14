@@ -1,3 +1,5 @@
+use std::net::IpAddr;
+
 use portero_core::{Category, Snapshot, SnapshotListener};
 use portero_daemon::{DaemonState, Event};
 
@@ -8,12 +10,31 @@ pub struct PortRow {
     pub id: String,
     /// Local TCP port.
     pub port: u16,
+    /// Listener owner's process ID and start time.
+    pub process_id: MenuProcessId,
+    /// Owner's user ID when available.
+    pub owner_uid: Option<u32>,
     /// Process name when the scan can identify the owner.
     pub process_name: Option<String>,
+    /// Whether this row counts as development and is eligible for close notifications.
+    pub development: bool,
+    /// Default HTTP URL if the listener accepts a loopback connection.
+    pub loopback_url: Option<String>,
+    /// Process working directory if it can be represented as a Swift string.
+    pub directory: Option<String>,
     /// HTTP page title when a probe supplied one.
     pub http_title: Option<String>,
     /// HTTP response status when a probe received a response.
     pub http_status: Option<u16>,
+}
+
+/// Process identity for matching rows before applying a destructive action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct MenuProcessId {
+    /// Process ID allocated by the operating system.
+    pub pid: u32,
+    /// Process start time in seconds since the Unix epoch.
+    pub start: u64,
 }
 
 /// One Git project and its listeners.
@@ -80,11 +101,43 @@ impl From<&SnapshotListener> for PortRow {
                 listener.port, listener.process.pid, listener.process.start
             ),
             port: listener.port,
+            process_id: MenuProcessId {
+                pid: listener.process.pid,
+                start: listener.process.start,
+            },
+            owner_uid: entry.process.as_ref().and_then(|process| process.uid),
             process_name: entry.process.as_ref().map(|process| process.name.clone()),
+            development: entry.category == Category::Development,
+            loopback_url: loopback_url(&listener.addresses, listener.port),
+            directory: entry
+                .process
+                .as_ref()
+                .and_then(|process| process.cwd.as_ref()?.to_str())
+                .map(str::to_owned),
             http_title: entry.http.as_ref().and_then(|http| http.title.clone()),
             http_status: entry.http.as_ref().map(|http| http.status),
         }
     }
+}
+
+fn loopback_url(addresses: &[IpAddr], port: u16) -> Option<String> {
+    let listen_v4 = addresses.iter().any(|address| {
+        let ipv4 = match address {
+            IpAddr::V4(ipv4) => Some(*ipv4),
+            IpAddr::V6(ipv6) => ipv6.to_ipv4_mapped(),
+        };
+        ipv4.is_some_and(|addr| addr.octets() == [127, 0, 0, 1] || addr.is_unspecified())
+    });
+    if listen_v4 {
+        return Some(format!("http://127.0.0.1:{port}/"));
+    }
+    addresses
+        .iter()
+        .any(|address| match address {
+            IpAddr::V6(ipv6) => ipv6.is_loopback() || ipv6.is_unspecified(),
+            IpAddr::V4(_) => false,
+        })
+        .then(|| format!("http://[::1]:{port}/"))
 }
 
 impl From<&Snapshot> for MenuSnapshot {
@@ -134,6 +187,28 @@ impl From<&Event> for ListenerEvent {
         Self {
             kind,
             row: PortRow::from(entry.as_ref()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_urls_only_for_loopback_endpoints() {
+        for (address, expected) in [
+            ("127.0.0.1", Some("http://127.0.0.1:3000/")),
+            ("0.0.0.0", Some("http://127.0.0.1:3000/")),
+            ("::ffff:127.0.0.1", Some("http://127.0.0.1:3000/")),
+            ("::1", Some("http://[::1]:3000/")),
+            ("::", Some("http://[::1]:3000/")),
+            ("192.0.2.1", None),
+        ] {
+            assert_eq!(
+                loopback_url(&[address.parse().unwrap()], 3000).as_deref(),
+                expected
+            );
         }
     }
 }

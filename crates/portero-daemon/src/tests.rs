@@ -1,4 +1,5 @@
 use std::future::{Future, poll_fn};
+use std::num::NonZeroU32;
 use std::sync::{Arc, mpsc};
 use std::task::Poll;
 use std::time::Duration;
@@ -11,7 +12,7 @@ use tokio::runtime::Handle;
 use tokio::sync::{broadcast::error::TryRecvError, oneshot, watch};
 use tokio::time::{Instant, advance, timeout};
 
-use crate::{Daemon, DaemonState, Event, diff_snapshots};
+use crate::{Daemon, DaemonState, Event, PollingPreferences, diff_snapshots};
 
 fn listener(port: u16, pid: u32, start: u64) -> SnapshotListener {
     SnapshotListener {
@@ -168,6 +169,65 @@ async fn opening_the_popover_refreshes_immediately_if_the_shorter_delay_elapsed(
     daemon.set_popover_open(true);
     wait_for_port(&mut state, 3001).await;
     assert_eq!(started.elapsed(), Duration::from_secs(3));
+    daemon.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fixed_interval_applies_live_and_ignores_popover_visibility() {
+    let started = Instant::now();
+    let daemon = counting_daemon();
+    let mut state = daemon.subscribe_state();
+    wait_for_port(&mut state, 3000).await;
+    daemon.set_preferences(PollingPreferences {
+        interval_seconds: NonZeroU32::new(8),
+        ..PollingPreferences::default()
+    });
+    daemon.set_popover_open(true);
+    wait_for_port(&mut state, 3001).await;
+    assert_eq!(started.elapsed(), Duration::from_secs(8));
+
+    daemon.set_popover_open(false);
+    wait_for_port(&mut state, 3002).await;
+    assert_eq!(started.elapsed(), Duration::from_secs(16));
+    daemon.shutdown().await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn changed_filters_refresh_immediately_without_reporting_listener_changes() {
+    let started = Instant::now();
+    let daemon = Daemon::start_with_preferences(
+        &Handle::current(),
+        PollingPreferences::default(),
+        |preferences| {
+            let listeners = if preferences.ignored_ports.contains(&3000) {
+                vec![]
+            } else {
+                vec![listener(3000, 1, 1)]
+            };
+            Ok(snapshot(listeners))
+        },
+    );
+    let mut state = daemon.subscribe_state();
+    let mut events = daemon.subscribe_events();
+    wait_for_port(&mut state, 3000).await;
+
+    daemon.set_preferences(PollingPreferences {
+        ignored_ports: vec![3000],
+        ..PollingPreferences::default()
+    });
+    wait_for_state(&mut state, |state| {
+        state
+            .snapshot
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.no_project.is_empty())
+    })
+    .await;
+    assert_eq!(events.try_recv(), Err(TryRecvError::Empty));
+
+    daemon.set_preferences(PollingPreferences::default());
+    wait_for_port(&mut state, 3000).await;
+    assert_eq!(events.try_recv(), Err(TryRecvError::Empty));
+    assert_eq!(started.elapsed(), Duration::ZERO);
     daemon.shutdown().await.unwrap();
 }
 

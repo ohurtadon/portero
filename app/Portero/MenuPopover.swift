@@ -2,8 +2,11 @@ import AppKit
 import SwiftUI
 
 struct MenuPopover: View {
-    let state: MenuState
+    let model: MenuModel
     @State private var showsSystem = false
+    @Environment(\.openSettings) private var openSettings
+
+    private var state: MenuState { model.state }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -11,10 +14,17 @@ struct MenuPopover: View {
             Divider()
             content
             Divider()
-            Button("action.quit") { NSApplication.shared.terminate(nil) }
-                .controlSize(.small)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+            HStack {
+                Button("action.settings", systemImage: "gearshape") {
+                    NSApplication.shared.activate()
+                    openSettings()
+                }
+                Spacer()
+                Button("action.quit") { NSApplication.shared.terminate(nil) }
+            }
+            .controlSize(.small)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
         .frame(width: 408)
     }
@@ -30,6 +40,11 @@ struct MenuPopover: View {
                     .font(.headline)
                 if state.scanFailed, state.snapshot != nil {
                     Text("scan.stale")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                if let message = model.actionMessage {
+                    Text(verbatim: message)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -112,7 +127,34 @@ struct MenuPopover: View {
     private func rows(_ entries: [PortRow]) -> some View {
         VStack(spacing: 0) {
             ForEach(entries, id: \.id) { row in
-                ListenerRow(row: row)
+                HStack(spacing: 8) {
+                    ListenerRow(row: row)
+                    Menu {
+                        Button("action.open", systemImage: "arrow.up.right.square") { model.open(row) }
+                            .disabled(row.loopbackUrl == nil)
+                        Button("action.copy-url", systemImage: "link") { model.open(row, copy: true) }
+                            .disabled(row.loopbackUrl == nil)
+                        Divider()
+                        Button("action.reveal", systemImage: "folder") { Task { await model.reveal(row) } }
+                            .disabled(row.directory == nil)
+                        Button("action.terminal", systemImage: "terminal") {
+                            Task { await model.reveal(row, inTerminal: true) }
+                        }
+                        .disabled(row.directory == nil)
+                        Divider()
+                        Button("action.stop", systemImage: "stop.circle", role: .destructive) {
+                            Task { await model.confirmStop(row) }
+                        }
+                        .disabled(!model.canStop(row))
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(Text("action.listener-menu"))
+                    .disabled(state.scanFailed)
+                }
             }
         }
     }

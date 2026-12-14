@@ -1,6 +1,198 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "action.cancel" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cancelar" } }
+      }
+    },
+    "action.copied" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "URL copied." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "URL copiada." } }
+      }
+    },
+    "action.copy-url" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy URL" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar URL" } }
+      }
+    },
+    "action.listener-menu" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Port actions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Acciones del puerto" } }
+      }
+    },
+    "action.open" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open in Browser" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en el navegador" } }
+      }
+    },
+    "action.reveal" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reveal in Finder" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar en Finder" } }
+      }
+    },
+    "action.settings" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Settings" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Preferencias" } }
+      }
+    },
+    "action.stale" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This port changed or is no longer available." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El puerto cambió o ya no está disponible." } }
+      }
+    },
+    "action.stop" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop Process" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener proceso" } }
+      }
+    },
+    "action.terminal" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open in Terminal" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir en Terminal" } }
+      }
+    },
+    "action.unavailable" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not complete this action." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo completar esta acción." } }
+      }
+    },
+    "notification.closed-listeners-format" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld development listeners stopped listening." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "%lld servicios de desarrollo dejaron de escuchar." } }
+      }
+    },
+    "notification.closed-port-format" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The development listener on port %lld closed." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El servicio de desarrollo del puerto %lld dejó de escuchar." } }
+      }
+    },
+    "settings.apply-filters" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Apply Filters" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aplicar filtros" } }
+      }
+    },
+    "settings.filters" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Filters" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Filtros" } }
+      }
+    },
+    "settings.filters-hint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Separate entries with commas. Process names match exactly, ignoring case." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Separa las entradas con comas. Los nombres de proceso deben coincidir exactamente, sin distinguir mayúsculas." } }
+      }
+    },
+    "settings.general" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "General" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "General" } }
+      }
+    },
+    "settings.ignored-ports" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ignored ports" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Puertos ignorados" } }
+      }
+    },
+    "settings.ignored-processes" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ignored processes" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Procesos ignorados" } }
+      }
+    },
+    "settings.interval" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Polling interval" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Intervalo de escaneo" } }
+      }
+    },
+    "settings.interval-adaptive" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Adaptive" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Adaptativo" } }
+      }
+    },
+    "settings.invalid-ports" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter port numbers from 1 to 65535." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Introduce números de puerto del 1 al 65535." } }
+      }
+    },
+    "settings.login" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Open at login" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Abrir al iniciar sesión" } }
+      }
+    },
+    "settings.login-approval" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow in System Settings" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Permitir en Configuración del Sistema" } }
+      }
+    },
+    "settings.login-error" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The login setting could not be changed." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cambiar la preferencia de inicio de sesión." } }
+      }
+    },
+    "settings.notification-error" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow Portero notifications in System Settings to use this option." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Permite las notificaciones de Portero en Configuración del Sistema para usar esta opción." } }
+      }
+    },
+    "settings.notifications" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Notify when development ports close" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Avisar cuando se cierren puertos de desarrollo" } }
+      }
+    },
+    "settings.probe-http" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Probe HTTP on local ports" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sondear HTTP en puertos locales" } }
+      }
+    },
+    "settings.scanning" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Scanning" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Escaneo" } }
+      }
+    },
+    "stop.confirm-message-format" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This sends a termination signal to the process listening on port %1$lld (PID %2$lld). If it is still running after five seconds, Portero will force it to quit." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Esto envía una señal de terminación al proceso que escucha en el puerto %1$lld (PID %2$lld). Si sigue activo después de cinco segundos, Portero forzará su cierre." } }
+      }
+    },
+    "stop.confirm-title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop this process?" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "¿Detener este proceso?" } }
+      }
+    },
+    "stop.denied" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Portero does not have permission to stop this process." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Portero no tiene permiso para detener este proceso." } }
+      }
+    },
     "action.quit" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Quit Portero" } },
