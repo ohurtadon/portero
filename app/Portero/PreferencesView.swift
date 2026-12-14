@@ -10,6 +10,13 @@ struct PreferencesView: View {
     @State private var loginStatus = SMAppService.mainApp.status
     @State private var openAtLogin = false
     @State private var loginError = false
+    @State private var commandLineStatus = CommandLineTool.standard.status
+    @State private var commandLineProblem: CommandLineProblem?
+
+    private enum CommandLineProblem: Equatable {
+        case failed
+        case needsAdministrator(command: String)
+    }
 
     private let intervals: [UInt32] = [1, 2, 5, 10, 15, 30, 60]
 
@@ -30,6 +37,36 @@ struct PreferencesView: View {
                 .disabled(model.requestingNotificationPermission)
                 if model.notificationPermissionFailed {
                     Text("settings.notification-error").foregroundStyle(.secondary)
+                }
+            }
+
+            Section("settings.cli") {
+                Text(commandLineMessage)
+                    .foregroundStyle(commandLineStatus == .installed ? .primary : .secondary)
+                switch commandLineProblem {
+                case .failed:
+                    Text("settings.cli-error").foregroundStyle(.red)
+                case .needsAdministrator(let command):
+                    Text("settings.cli-needs-administrator").foregroundStyle(.secondary)
+                    Text(verbatim: command)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                    Button("settings.cli-copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(command, forType: .string)
+                    }
+                case nil:
+                    EmptyView()
+                }
+                switch commandLineStatus {
+                case .notInstalled:
+                    Button("settings.cli-install") { changeCommandLine(install: true) }
+                case .staleLink:
+                    Button("settings.cli-update") { changeCommandLine(install: true) }
+                case .installed:
+                    Button("settings.cli-remove") { changeCommandLine(install: false) }
+                case .unavailable, .occupied:
+                    EmptyView()
                 }
             }
 
@@ -65,10 +102,36 @@ struct PreferencesView: View {
         .onAppear {
             loadFilters()
             refreshLoginItem()
+            commandLineStatus = CommandLineTool.standard.status
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshLoginItem()
+            commandLineStatus = CommandLineTool.standard.status
         }
+    }
+
+    private var commandLineMessage: LocalizedStringKey {
+        switch commandLineStatus {
+        case .unavailable: "settings.cli-unavailable"
+        case .notInstalled: "settings.cli-not-installed"
+        case .installed: "settings.cli-installed"
+        case .staleLink: "settings.cli-stale"
+        case .occupied: "settings.cli-occupied"
+        }
+    }
+
+    private func changeCommandLine(install: Bool) {
+        let tool = CommandLineTool.standard
+        do {
+            if install { try tool.install() } else { try tool.remove() }
+            commandLineProblem = nil
+        } catch CommandLineTool.InstallError.needsAdministrator {
+            commandLineProblem = .needsAdministrator(
+                command: install ? tool.manualCommand : tool.manualRemoveCommand)
+        } catch {
+            commandLineProblem = .failed
+        }
+        commandLineStatus = tool.status
     }
 
     private var loginRegistered: Bool {
