@@ -124,11 +124,7 @@ final class MenuModel {
         guard let session, actingServices.insert(key).inserted else { return }
         defer { actingServices.remove(key) }
         actionMessage = nil
-        let apps = NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.flatMap { app in
-            var names = [app.localizedName, app.bundleIdentifier].compactMap { $0 }
-            if app.bundleIdentifier == "com.docker.docker" { names.append("Docker") }
-            return names
-        }
+        let apps = runningAppNames()
         do {
             try await Task.detached(priority: .userInitiated) {
                 try session.actOnService(root: root, id: service.id, revision: revision, action: action, runningApps: apps)
@@ -334,5 +330,19 @@ private final class SnapshotObserver: PorteroObserver {
 
     func eventsReceived(events: [ListenerEvent]) {
         publishEvents(events)
+    }
+
+    func runningApps() -> [String] {
+        runningAppNames()
+    }
+}
+
+/// Names and bundle identifiers matched against a service's `requires_app`.
+/// `NSWorkspace.runningApplications` is safe to read from any thread.
+private func runningAppNames() -> [String] {
+    NSWorkspace.shared.runningApplications.filter { !$0.isTerminated }.flatMap { app in
+        var names = [app.localizedName, app.bundleIdentifier].compactMap { $0 }
+        if app.bundleIdentifier == "com.docker.docker" { names.append("Docker") }
+        return names
     }
 }

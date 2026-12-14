@@ -6,14 +6,21 @@ mod output;
 mod tests;
 
 use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use portero_core::{
     HttpProbe, HttpProbeResult, LoopbackHttpProbe, PortSource, SnapshotOptions, SourceError,
-    SystemPortSource, snapshot,
+    SystemPortSource, resolve_project, snapshot,
 };
+use portero_daemon::socket::protocol::{
+    ErrorReason, Listing, PortInfo, PortInfoParams, PortsListParams, ServiceLogs,
+    ServiceLogsParams, ServiceParams, method,
+};
+use portero_daemon::socket::{Client, ClientError, client_socket_path};
+use serde_json::Value;
 
-use arguments::{Command, Request};
+use arguments::{AppCommand, Command, Request, ServiceAction};
 
 #[derive(Debug, thiserror::Error)]
 enum RunError {
@@ -23,6 +30,23 @@ enum RunError {
     Output(#[from] io::Error),
     #[error("no listener found on port {0}")]
     PortNotFound(u16),
+    #[error("the Portero app is not running; `logs`, `start`, `stop` and `restart` need it")]
+    AppNotRunning,
+    #[error("{} is not inside a Git repository", .0.display())]
+    NotInProject(PathBuf),
+    #[error("no service `{id}` in a project Portero knows at {root}")]
+    UnknownService { id: String, root: String },
+    #[error(transparent)]
+    Client(ClientError),
+}
+
+impl From<ClientError> for RunError {
+    fn from(error: ClientError) -> Self {
+        match error {
+            ClientError::NotRunning => Self::AppNotRunning,
+            error => Self::Client(error),
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -51,14 +75,67 @@ fn main() -> ExitCode {
 fn dispatch(request: Request, writer: &mut impl Write) -> Result<(), RunError> {
     match request {
         Request::Help(help) => writer.write_all(help.as_bytes())?,
-        Request::Run(command) => run(
-            command,
-            &mut SystemPortSource::new()?,
-            &LoopbackHttpProbe::default(),
-            writer,
-        )?,
+        Request::Run(command) => {
+            let served = match connect()? {
+                Some(mut client) => match ask_app(command, &mut client, writer) {
+                    Err(RunError::Client(ClientError::Rpc(error)))
+                        if error.portero_reason() == Some(ErrorReason::Unavailable) =>
+                    {
+                        false
+                    }
+                    result => result.map(|()| true)?,
+                },
+                None => false,
+            };
+            if !served {
+                run(
+                    command,
+                    &mut SystemPortSource::new()?,
+                    &LoopbackHttpProbe::default(),
+                    writer,
+                )?;
+            }
+        }
+        Request::App(command) => {
+            let mut client = connect()?.ok_or(RunError::AppNotRunning)?;
+            run_app(command, &mut client, &std::env::current_dir()?, writer)?;
+        }
     }
     Ok(writer.flush()?)
+}
+
+/// Connects to the app's socket, or returns `None` when the app is not running.
+fn connect() -> Result<Option<Client>, RunError> {
+    let Some(path) = client_socket_path() else {
+        return Ok(None);
+    };
+    match Client::connect(&path) {
+        Ok(client) => Ok(Some(client)),
+        Err(ClientError::NotRunning) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
+}
+
+fn ask_app(command: Command, client: &mut Client, writer: &mut impl Write) -> Result<(), RunError> {
+    match command {
+        Command::List { json, all } => {
+            let listing: Listing = client.call(
+                method::PORTS_LIST,
+                Some(to_params(&PortsListParams {
+                    include_system: all,
+                })),
+            )?;
+            write_listing(writer, &listing, json)?;
+        }
+        Command::Info(port) => {
+            let info: PortInfo =
+                client.call(method::PORT_INFO, Some(to_params(&PortInfoParams { port })))?;
+            if !output::write_info(writer, &info)? {
+                return Err(RunError::PortNotFound(port));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn run(
@@ -76,11 +153,7 @@ fn run(
                     ..SnapshotOptions::default()
                 },
             )?;
-            if json {
-                output::write_json(writer, &snapshot, all)?;
-            } else {
-                output::write_table(writer, &snapshot, all)?;
-            }
+            write_listing(writer, &Listing::new(&snapshot, all), json)?;
         }
         Command::Info(port) => {
             let probe = SinglePortProbe { port, inner: probe };
@@ -91,12 +164,97 @@ fn run(
                     ..SnapshotOptions::default()
                 },
             )?;
-            if !output::write_info(writer, &snapshot, port)? {
+            if !output::write_info(writer, &PortInfo::new(&snapshot, port))? {
                 return Err(RunError::PortNotFound(port));
             }
         }
     }
     Ok(())
+}
+
+fn write_listing(writer: &mut impl Write, listing: &Listing, json: bool) -> io::Result<()> {
+    if json {
+        output::write_json(writer, listing)
+    } else {
+        output::write_table(writer, listing)
+    }
+}
+
+fn run_app(
+    command: AppCommand,
+    client: &mut Client,
+    current: &Path,
+    writer: &mut impl Write,
+) -> Result<(), RunError> {
+    match command {
+        AppCommand::Logs {
+            service,
+            lines,
+            project,
+        } => {
+            let root = project_root(current, project.as_deref())?;
+            let params = ServiceLogsParams {
+                root: root.clone(),
+                id: service.clone(),
+                lines: Some(lines),
+            };
+            let logs: ServiceLogs = client
+                .call(method::SERVICE_LOGS, Some(to_params(&params)))
+                .map_err(|error| service_error(error, &service, &root))?;
+            output::write_lines(writer, &logs.lines)?;
+        }
+        AppCommand::Service {
+            action,
+            service,
+            project,
+        } => {
+            let root = project_root(current, project.as_deref())?;
+            let (name, done) = match action {
+                ServiceAction::Start => (method::SERVICE_START, "Started"),
+                ServiceAction::Stop => (method::SERVICE_STOP, "Stopped"),
+                ServiceAction::Restart => (method::SERVICE_RESTART, "Restarted"),
+            };
+            // Start and stop wait for the service's own commands, which may take a while.
+            client.set_timeout(None)?;
+            let params = ServiceParams {
+                root: root.clone(),
+                id: service.clone(),
+            };
+            client
+                .call::<Value>(name, Some(to_params(&params)))
+                .map_err(|error| service_error(error, &service, &root))?;
+            writeln!(writer, "{done} `{service}`.")?;
+        }
+    }
+    Ok(())
+}
+
+fn service_error(error: ClientError, id: &str, root: &str) -> RunError {
+    match error {
+        ClientError::Rpc(error) if error.portero_reason() == Some(ErrorReason::NotFound) => {
+            RunError::UnknownService {
+                id: id.into(),
+                root: root.into(),
+            }
+        }
+        error => error.into(),
+    }
+}
+
+/// The canonical root of the Git repository that contains `project` (or `current`).
+fn project_root(current: &Path, project: Option<&Path>) -> Result<String, RunError> {
+    let folder = current.join(project.unwrap_or(Path::new(".")));
+    let folder = folder
+        .canonicalize()
+        .map_err(|_| RunError::NotInProject(folder.clone()))?;
+    resolve_project(&folder)
+        .and_then(|project| project.root.canonicalize().ok())
+        .and_then(|root| root.into_os_string().into_string().ok())
+        .ok_or(RunError::NotInProject(folder))
+}
+
+fn to_params(params: &impl serde::Serialize) -> Value {
+    serde_json::to_value(params).unwrap_or(Value::Null)
 }
 
 struct SinglePortProbe<'a> {

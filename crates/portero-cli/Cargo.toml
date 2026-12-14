@@ -12,9 +12,13 @@ path = "src/main.rs"
 
 [dependencies]
 portero-core = { path = "../portero-core" }
+portero-daemon = { path = "../portero-daemon" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

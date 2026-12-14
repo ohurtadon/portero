@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU32;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 use portero_core::{ProcessId, SourceError};
+use portero_daemon::socket::{SocketServer, SocketSources, app_socket_path};
 use portero_daemon::{Daemon, DaemonState, PollingPreferences, StopError, stop_listener};
 use tokio::runtime::{Builder, Handle};
 use tokio::sync::{Notify, broadcast, oneshot, watch};
@@ -14,6 +16,7 @@ use crate::manifests::{AppManifests, ManifestActionError};
 use crate::model::{ListenerEvent, MenuState, PortRow};
 use crate::service_control::{ServiceAction, ServiceControl, ServiceError};
 use crate::service_logs::LogPath;
+use crate::socket_services::SocketServices;
 
 /// Receives live updates on the daemon thread. Return promptly and dispatch UI work to the UI thread.
 #[uniffi::export(with_foreign)]
@@ -23,6 +26,10 @@ pub trait PorteroObserver: Send + Sync {
 
     /// Delivers listener events in daemon order. Read the current state to recover from a missed batch.
     fn events_received(&self, events: Vec<ListenerEvent>);
+
+    /// Names and bundle identifiers of running apps, for `requires_app` checks on service
+    /// actions requested over the local socket. Called off the main thread.
+    fn running_apps(&self) -> Vec<String>;
 }
 
 /// Failure to create the daemon thread.
@@ -92,11 +99,62 @@ pub struct PorteroSession {
     stopping: Mutex<BTreeSet<ProcessId>>,
 }
 
-struct AppState {
-    menu: Mutex<MenuState>,
+pub(crate) struct AppState {
+    pub(crate) menu: Mutex<MenuState>,
     manifests: Mutex<AppManifests>,
     services: ServiceControl,
     refresh: Notify,
+}
+
+impl AppState {
+    pub(crate) fn act(
+        &self,
+        root: &str,
+        id: &str,
+        revision: &str,
+        action: ServiceAction,
+        running_apps: &[String],
+    ) -> Result<(), ServiceError> {
+        let menu = lock(&self.menu).clone();
+        if menu.scan_failed {
+            return Err(ServiceError::Unavailable);
+        }
+        let manifest = menu
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| {
+                snapshot
+                    .projects
+                    .iter()
+                    .find(|project| project.root == root)
+            })
+            .and_then(|project| project.manifest.as_ref())
+            .ok_or(ServiceError::Unavailable)?;
+        let result =
+            self.services
+                .act((root, id), action, running_apps, &manifest.services, || {
+                    lock(&self.manifests).approved_service(root, id, revision)
+                });
+        self.refresh.notify_one();
+        result
+    }
+
+    pub(crate) fn service_log(&self, root: &str, id: &str) -> Result<String, ServiceError> {
+        let known = lock(&self.menu).snapshot.as_ref().is_some_and(|snapshot| {
+            snapshot
+                .projects
+                .iter()
+                .find(|group| group.root == root)
+                .and_then(|group| group.manifest.as_ref())
+                .is_some_and(|manifest| manifest.services.iter().any(|service| service.id == id))
+        });
+        if !known {
+            return Err(ServiceError::LogsUnavailable);
+        }
+        LogPath::local(std::path::Path::new(root), id)
+            .and_then(|logs| logs.tail())
+            .map_err(|_| ServiceError::LogsUnavailable)
+    }
 }
 
 /// Starts the daemon with the app's current scan preferences.
@@ -113,6 +171,7 @@ pub fn start_daemon(
         observer,
         preferences.into(),
         AppManifests::local(),
+        app_socket_path(),
         Daemon::start_system,
     )
 }
@@ -121,6 +180,7 @@ fn start(
     observer: Arc<dyn PorteroObserver>,
     preferences: PollingPreferences,
     manifests: AppManifests,
+    socket: Option<PathBuf>,
     init: impl FnOnce(&Handle, PollingPreferences) -> Result<Daemon, SourceError> + Send + 'static,
 ) -> Result<Arc<PorteroSession>, StartError> {
     let app = Arc::new(AppState {
@@ -137,8 +197,9 @@ fn start(
         .name("portero-daemon".into())
         .spawn(move || {
             worker(
-                observer.as_ref(),
+                &observer,
                 &worker_state,
+                socket,
                 updates,
                 visibility,
                 shutdown,
@@ -201,30 +262,7 @@ impl PorteroSession {
         action: ServiceAction,
         #[allow(clippy::needless_pass_by_value)] running_apps: Vec<String>,
     ) -> Result<(), ServiceError> {
-        let menu = self.current_state();
-        if menu.scan_failed {
-            return Err(ServiceError::Unavailable);
-        }
-        let manifest = menu
-            .snapshot
-            .as_ref()
-            .and_then(|snapshot| {
-                snapshot
-                    .projects
-                    .iter()
-                    .find(|project| project.root == root)
-            })
-            .and_then(|project| project.manifest.as_ref())
-            .ok_or(ServiceError::Unavailable)?;
-        let result = self.app.services.act(
-            (root, id),
-            action,
-            &running_apps,
-            &manifest.services,
-            || lock(&self.app.manifests).approved_service(root, id, revision),
-        );
-        self.app.refresh.notify_one();
-        result
+        self.app.act(root, id, revision, action, &running_apps)
     }
 
     /// Returns the latest private log output for a discovered service.
@@ -232,25 +270,7 @@ impl PorteroSession {
     /// # Errors
     /// Returns an error if the service or its logs are unavailable.
     pub fn service_log(&self, root: &str, id: &str) -> Result<String, ServiceError> {
-        let known = lock(&self.app.menu)
-            .snapshot
-            .as_ref()
-            .is_some_and(|snapshot| {
-                snapshot
-                    .projects
-                    .iter()
-                    .find(|group| group.root == root)
-                    .and_then(|group| group.manifest.as_ref())
-                    .is_some_and(|manifest| {
-                        manifest.services.iter().any(|service| service.id == id)
-                    })
-            });
-        if !known {
-            return Err(ServiceError::LogsUnavailable);
-        }
-        LogPath::local(std::path::Path::new(root), id)
-            .and_then(|logs| logs.tail())
-            .map_err(|_| ServiceError::LogsUnavailable)
+        self.app.service_log(root, id)
     }
 
     /// Tells the daemon whether the popover is visible so it can choose its polling rate.
@@ -349,25 +369,43 @@ pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 fn worker(
-    observer: &dyn PorteroObserver,
+    observer: &Arc<dyn PorteroObserver>,
     app: &Arc<AppState>,
+    socket: Option<PathBuf>,
     mut preferences: watch::Receiver<PollingPreferences>,
     visibility: watch::Receiver<bool>,
     shutdown: oneshot::Receiver<()>,
     init: impl FnOnce(&Handle, PollingPreferences) -> Result<Daemon, SourceError>,
 ) {
     let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {
-        publish_failure(observer, &app.menu);
+        publish_failure(observer.as_ref(), &app.menu);
         return;
     };
     let initial = preferences.borrow_and_update().clone();
     let Ok(daemon) = init(runtime.handle(), initial) else {
-        publish_failure(observer, &app.menu);
+        publish_failure(observer.as_ref(), &app.menu);
         return;
     };
+    // A socket that cannot be served (another instance, an unsafe directory) leaves the app
+    // working without it; the CLI then falls back to its direct read-only mode.
+    let _server = socket.and_then(|path| {
+        let _context = runtime.enter();
+        SocketServer::bind(
+            &path,
+            SocketSources {
+                state: daemon.subscribe_state(),
+                events: daemon.subscribe_events(),
+                services: Arc::new(SocketServices {
+                    app: Arc::clone(app),
+                    observer: Arc::clone(observer),
+                }),
+            },
+        )
+        .ok()
+    });
     runtime.block_on(forward(
         daemon,
-        observer,
+        observer.as_ref(),
         app,
         preferences,
         visibility,
@@ -489,6 +527,10 @@ mod tests {
         fn events_received(&self, events: Vec<ListenerEvent>) {
             let _ = self.events.send(events);
         }
+
+        fn running_apps(&self) -> Vec<String> {
+            Vec::new()
+        }
     }
 
     #[test]
@@ -500,6 +542,7 @@ mod tests {
             observer,
             PollingPreferences::default(),
             AppManifests::default(),
+            None,
             |handle, _| {
                 let mut first = Some(Snapshot {
                     no_project: vec![SnapshotListener {
@@ -569,6 +612,7 @@ mod tests {
             observer,
             PollingPreferences::default(),
             AppManifests::default(),
+            None,
             |_, _| Err(SourceError::Sockets("fixture error".into())),
         )
         .unwrap();
@@ -577,6 +621,94 @@ mod tests {
         assert!(failure.scan_failed);
         assert_eq!(failure.snapshot, None);
         assert_eq!(session.current_state(), failure);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn socket_lists_services_and_refuses_actions_without_app_trust() {
+        use portero_daemon::socket::protocol::{ErrorReason, ManifestTrust, ServiceList, method};
+        use portero_daemon::socket::{Client, ClientError};
+        use serde_json::{Value, json};
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        fs::set_permissions(directory.path(), fs::Permissions::from_mode(0o700)).unwrap();
+        let root = directory.path().canonicalize().unwrap().join("repo");
+        fs::create_dir_all(root.join(".git")).unwrap();
+        fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+        fs::write(
+            root.join("portero.json"),
+            json!({"version":1,"project":{"name":"Example"},"services":[
+                {"id":"web","name":"Web","kind":"process","port":3000,"start":["example-server"]}
+            ]})
+            .to_string(),
+        )
+        .unwrap();
+        let snapshot = Snapshot {
+            projects: vec![portero_core::ProjectGroup {
+                project: portero_core::resolve_project(&root).unwrap(),
+                listeners: vec![],
+            }],
+            ..Snapshot::default()
+        };
+        let socket = directory.path().join("run/portero.sock");
+        let (states, received) = mpsc::channel();
+        let (events, _received_events) = mpsc::channel();
+        let session = start(
+            Arc::new(RecordingObserver { states, events }),
+            PollingPreferences::default(),
+            AppManifests::new(Some(directory.path().join("Portero"))),
+            Some(socket.clone()),
+            |handle, _| Ok(Daemon::start(handle, move || Ok(snapshot.clone()))),
+        )
+        .unwrap();
+        received.recv_timeout(DEADLINE).unwrap();
+
+        let root = root.to_str().unwrap();
+        let mut client = Client::connect(&socket).unwrap();
+        let list: ServiceList = client
+            .call(method::SERVICE_LIST, Some(json!({ "root": root })))
+            .unwrap();
+        assert_eq!(list.name, "Example");
+        assert_eq!(list.trust, ManifestTrust::Untrusted);
+        assert_eq!(list.services[0].id, "web");
+        let mut reason =
+            |method: &str, params: Value| match client.call::<Value>(method, Some(params)) {
+                Err(ClientError::Rpc(error)) => error.portero_reason(),
+                other => panic!("unexpected result {other:?}"),
+            };
+        for action in [
+            method::SERVICE_START,
+            method::SERVICE_STOP,
+            method::SERVICE_RESTART,
+        ] {
+            assert_eq!(
+                reason(action, json!({ "root": root, "id": "web" })),
+                Some(ErrorReason::Untrusted)
+            );
+        }
+        assert_eq!(
+            reason(
+                method::SERVICE_START,
+                json!({ "root": "/not/a/project", "id": "web" })
+            ),
+            Some(ErrorReason::NotFound)
+        );
+        assert_eq!(
+            reason(
+                method::SERVICE_LOGS,
+                json!({ "root": root, "id": "web", "lines": 10 })
+            ),
+            Some(ErrorReason::LogsUnavailable)
+        );
+
+        session.stop();
+        let deadline = std::time::Instant::now() + DEADLINE;
+        while socket.exists() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!socket.exists());
     }
 
     #[test]
@@ -607,6 +739,7 @@ mod tests {
             observer,
             PollingPreferences::default(),
             AppManifests::default(),
+            None,
             |handle, _| Ok(Daemon::start(handle, move || Ok(snapshot.clone()))),
         )
         .unwrap();

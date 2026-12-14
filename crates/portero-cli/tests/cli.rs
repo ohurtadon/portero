@@ -1,4 +1,5 @@
-//! Exercises the compiled CLI and a real HTTP listener in a temporary Git project.
+//! Exercises the compiled CLI against a real HTTP listener in a temporary Git project, and
+//! against a socket served like the app's.
 
 #![cfg(any(target_os = "linux", target_os = "macos"))]
 
@@ -6,11 +7,22 @@ use std::env;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use portero_core::{
+    Category, HttpProbeResult, Listener, ProcessId, Project, ProjectGroup, Protocol, Snapshot,
+    SnapshotListener,
+};
+use portero_daemon::DaemonState;
+use portero_daemon::socket::protocol::{ErrorReason, ServiceList};
+use portero_daemon::socket::{ServiceVerb, Services, SocketServer, SocketSources};
+use tokio::sync::{broadcast, watch};
 
 const CHILD_FLAG: &str = "PORTERO_CLI_TEST_HTTP_SERVER";
 const PORT_FILE: &str = "ready-port";
@@ -27,6 +39,8 @@ fn cli_finds_an_http_server_in_its_git_project() {
     let mut server = Server::start(&cwd);
     let port = server.wait_for_port(&cwd);
 
+    let socket = temp.0.join("absent.sock");
+    let cli = |args: &[&str]| success(&portero(args, &temp.0, &socket));
     let listing = cli(&["ls", "--json"]);
     let listing: serde_json::Value = serde_json::from_str(&listing).unwrap();
     assert_eq!(listing["version"], 1);
@@ -55,17 +69,149 @@ fn cli_finds_an_http_server_in_its_git_project() {
     assert!(info.contains(TITLE));
 }
 
-fn cli(args: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_portero"))
-        .args(args)
-        .output()
+#[test]
+fn cli_asks_the_app_socket_and_needs_it_for_service_commands() {
+    let temp = TempDir::new();
+    let repo = temp.0.join("app");
+    fs::create_dir_all(repo.join(".git/objects")).unwrap();
+    fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let nested = repo.join("src");
+    fs::create_dir(&nested).unwrap();
+    let socket = temp.0.join("portero.sock");
+
+    let offline = portero(&["start", "web"], &repo, &socket);
+    assert!(!offline.status.success());
+    assert!(String::from_utf8_lossy(&offline.stderr).contains("the Portero app is not running"));
+
+    let (_runtime, _server, services) = serve_fixture(&socket);
+    let listing: serde_json::Value =
+        serde_json::from_str(&success(&portero(&["ls", "--json"], &repo, &socket))).unwrap();
+    assert_eq!(listing["projects"][0]["root"], "/fixture/app");
+    assert_eq!(listing["projects"][0]["listeners"][0]["port"], 4321);
+    let info = success(&portero(&["info", "4321"], &repo, &socket));
+    assert!(info.contains("Title: Served by the app"));
+
+    let refused = portero(&["start", "web"], &nested, &socket);
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr)
+            .contains("manifest requires approval in the Portero app")
+    );
+    let unknown = portero(&["restart", "missing", "--project", "src"], &repo, &socket);
+    assert!(String::from_utf8_lossy(&unknown.stderr).contains("no service `missing`"));
+    assert_eq!(
+        success(&portero(&["stop", "db"], &nested, &socket)),
+        "Stopped `db`.\n"
+    );
+    let root = repo.canonicalize().unwrap().to_str().unwrap().to_owned();
+    assert_eq!(
+        *services.0.lock().unwrap(),
+        [
+            (root.clone(), "web".into(), ServiceVerb::Start),
+            (root.clone(), "missing".into(), ServiceVerb::Restart),
+            (root, "db".into(), ServiceVerb::Stop),
+        ]
+    );
+
+    assert_eq!(
+        success(&portero(&["logs", "db", "-n", "2"], &repo, &socket)),
+        "second\nthird \\u{1b}[2J\n"
+    );
+}
+
+#[derive(Default)]
+struct Fixture(Mutex<Vec<(String, String, ServiceVerb)>>);
+
+impl Services for Fixture {
+    fn list(&self, _root: &str) -> Result<ServiceList, ErrorReason> {
+        Err(ErrorReason::NotFound)
+    }
+
+    fn act(&self, root: &str, id: &str, verb: ServiceVerb) -> Result<(), ErrorReason> {
+        self.0.lock().unwrap().push((root.into(), id.into(), verb));
+        match id {
+            "web" => Err(ErrorReason::Untrusted),
+            "db" => Ok(()),
+            _ => Err(ErrorReason::NotFound),
+        }
+    }
+
+    fn logs(&self, _root: &str, _id: &str, lines: usize) -> Result<Vec<String>, ErrorReason> {
+        let all = ["first", "second", "third \x1b[2J"];
+        Ok(all[all.len() - lines.min(all.len())..]
+            .iter()
+            .map(|line| (*line).to_owned())
+            .collect())
+    }
+}
+
+fn serve_fixture(socket: &Path) -> (tokio::runtime::Runtime, SocketServer, Arc<Fixture>) {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
         .unwrap();
+    let context = runtime.enter();
+    let listener = SnapshotListener {
+        listener: Listener {
+            port: 4321,
+            protocol: Protocol::Tcp,
+            addresses: vec!["127.0.0.1".parse().unwrap()],
+            process: ProcessId { pid: 77, start: 1 },
+        },
+        process: None,
+        category: Category::Development,
+        http: Some(HttpProbeResult {
+            status: 200,
+            title: Some("Served by the app".into()),
+            favicon_url: None,
+        }),
+        container: None,
+    };
+    let (_state, state) = watch::channel(DaemonState {
+        snapshot: Some(Arc::new(Snapshot {
+            projects: vec![ProjectGroup {
+                project: Project {
+                    root: "/fixture/app".into(),
+                    name: "fixture".into(),
+                    branch: None,
+                },
+                listeners: vec![listener],
+            }],
+            ..Snapshot::default()
+        })),
+        scan_error: None,
+    });
+    let (_events, events) = broadcast::channel(1);
+    let services = Arc::new(Fixture::default());
+    let server = SocketServer::bind(
+        socket,
+        SocketSources {
+            state,
+            events,
+            services: Arc::clone(&services) as Arc<dyn Services>,
+        },
+    )
+    .unwrap();
+    drop(context);
+    (runtime, server, services)
+}
+
+fn portero(args: &[&str], cwd: &Path, socket: &Path) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_portero"))
+        .args(args)
+        .current_dir(cwd)
+        .env("PORTERO_SOCKET", socket)
+        .output()
+        .unwrap()
+}
+
+fn success(output: &Output) -> String {
     assert!(
         output.status.success(),
-        "portero {args:?}: {}",
+        "portero: {}",
         String::from_utf8_lossy(&output.stderr)
     );
-    String::from_utf8(output.stdout).unwrap()
+    String::from_utf8(output.stdout.clone()).unwrap()
 }
 
 struct TempDir(PathBuf);
@@ -80,7 +226,10 @@ impl TempDir {
                 std::process::id()
             ));
             match fs::create_dir(&path) {
-                Ok(()) => return Self(path),
+                Ok(()) => {
+                    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+                    return Self(path);
+                }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => panic!("cannot create temporary directory: {error}"),
             }

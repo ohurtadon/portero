@@ -4,6 +4,8 @@
 mod docker;
 mod events;
 mod polling;
+#[cfg(unix)]
+pub mod socket;
 mod stop;
 #[cfg(test)]
 mod tests;

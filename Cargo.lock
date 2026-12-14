@@ -1117,9 +1117,11 @@ name = "portero-cli"
 version = "0.0.0"
 dependencies = [
  "portero-core",
+ "portero-daemon",
  "serde",
  "serde_json",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -1142,7 +1144,12 @@ version = "0.0.0"
 dependencies = [
  "bollard",
  "portero-core",
+ "rustix",
+ "serde",
+ "serde_json",
  "sysinfo",
+ "tempfile",
+ "thiserror",
  "tokio",
 ]
 
