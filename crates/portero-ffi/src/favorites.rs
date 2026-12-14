@@ -142,11 +142,20 @@ impl FavoriteStore {
     /// Refreshes the last seen names of favorites that are listening now and returns the favorites
     /// that are **closed**: the ones with no listener in `live`. Ports that are not favorites and
     /// are closed are not remembered, so they leave the list.
+    ///
+    /// A listener hidden by the user's ignore settings is missing from `live` without being closed,
+    /// so a favorite on an ignored port, or last seen under an ignored process name (compared
+    /// without ASCII case sensitivity, like the scan does), is not reported as closed.
     #[allow(
         clippy::needless_pass_by_value,
         reason = "UniFFI passes records by value"
     )]
-    pub fn sync(&self, live: Vec<FavoritePort>) -> Vec<FavoritePort> {
+    pub fn sync(
+        &self,
+        live: Vec<FavoritePort>,
+        ignored_ports: Vec<u16>,
+        ignored_processes: Vec<String>,
+    ) -> Vec<FavoritePort> {
         let mut favorites = self.lock();
         let mut changed = false;
         let mut closed = Vec::new();
@@ -158,6 +167,7 @@ impl FavoriteStore {
                         changed = true;
                     }
                 }
+                None if hidden_by_settings(favorite, &ignored_ports, &ignored_processes) => {}
                 None => closed.push(favorite.clone()),
             }
         }
@@ -166,6 +176,15 @@ impl FavoriteStore {
         }
         closed
     }
+}
+
+fn hidden_by_settings(favorite: &FavoritePort, ports: &[u16], processes: &[String]) -> bool {
+    ports.contains(&favorite.port)
+        || favorite.label.as_deref().is_some_and(|label| {
+            processes
+                .iter()
+                .any(|process| process.eq_ignore_ascii_case(label))
+        })
 }
 
 fn read_file(path: &Path) -> io::Result<Vec<FavoritePort>> {
@@ -373,15 +392,47 @@ mod tests {
 
         // Port 3000 (favorite) and 4000 (not) are both closed. Only the favorite is reported
         // as closed; the other has no place to appear.
-        let closed = store.sync(Vec::new());
+        let closed = store.sync(Vec::new(), Vec::new(), Vec::new());
         assert_eq!(closed, [favorite("project:/work/a", 3000)]);
 
         // The favorite listens again: nothing is closed any more.
-        assert_eq!(store.sync(vec![favorite("project:/work/a", 3000)]), none());
+        assert_eq!(
+            store.sync(
+                vec![favorite("project:/work/a", 3000)],
+                Vec::new(),
+                Vec::new()
+            ),
+            none()
+        );
 
         // The same port number in another project does not keep the favorite open.
-        let closed = store.sync(vec![favorite("project:/work/b", 3000)]);
+        let closed = store.sync(
+            vec![favorite("project:/work/b", 3000)],
+            Vec::new(),
+            Vec::new(),
+        );
         assert_eq!(closed, [favorite("project:/work/a", 3000)]);
+    }
+
+    #[test]
+    fn a_favorite_hidden_by_ignore_settings_is_not_reported_closed() {
+        let store = FavoriteStore::open(None);
+        store.set_favorite(favorite("project:/work/a", 3000), true);
+        store.set_favorite(favorite("project:/work/a", 4000), true);
+
+        // Port 3000 is ignored, and the label of 4000 is `node`, which is ignored in any case.
+        let closed = store.sync(Vec::new(), vec![3000], vec!["NODE".into()]);
+        assert_eq!(closed, none());
+
+        // Without the settings both are closed again.
+        assert_eq!(store.sync(Vec::new(), Vec::new(), Vec::new()).len(), 2);
+        // A different process name does not hide it.
+        assert_eq!(
+            store
+                .sync(Vec::new(), Vec::new(), vec!["vite".into()])
+                .len(),
+            2
+        );
     }
 
     #[test]
@@ -393,11 +444,14 @@ mod tests {
         let mut seen = favorite("project:/work/a", 3000);
         seen.project = "renamed".into();
         seen.label = Some("vite".into());
-        assert_eq!(store.sync(vec![seen.clone()]), none());
+        assert_eq!(
+            store.sync(vec![seen.clone()], Vec::new(), Vec::new()),
+            none()
+        );
         assert_eq!(self::store(directory.path()).favorites(), [seen]);
 
         // When it closes, the closed row uses the last seen names.
-        let closed = store.sync(Vec::new());
+        let closed = store.sync(Vec::new(), Vec::new(), Vec::new());
         assert_eq!(closed[0].label.as_deref(), Some("vite"));
         assert_eq!(closed[0].project, "renamed");
     }

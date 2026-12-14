@@ -113,9 +113,10 @@ final class MenuModel {
             add(group.rows, scope: group.scope, project: group.composeProject ?? runtime)
         }
         add(snapshot.noProject, scope: favoriteScopeNoProject(), project: "")
-        // A port the user chose to ignore is hidden from scans, not closed.
-        let ignored = Set(preferences.ignoredPorts)
-        closedFavorites = favoriteStore.sync(live: live).filter { !ignored.contains($0.port) }
+        // Ports and processes the user chose to ignore are hidden from scans, not closed.
+        closedFavorites = favoriteStore.sync(
+            live: live, ignoredPorts: preferences.ignoredPorts, ignoredProcesses: preferences.ignoredProcesses
+        )
         favorites = favoriteStore.favorites()
     }
 
