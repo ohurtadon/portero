@@ -12,6 +12,8 @@ use tokio::sync::{Notify, broadcast, oneshot, watch};
 use crate::manifest_model::ManifestReview;
 use crate::manifests::{AppManifests, ManifestActionError};
 use crate::model::{ListenerEvent, MenuState, PortRow};
+use crate::service_control::{ServiceAction, ServiceControl, ServiceError};
+use crate::service_logs::LogPath;
 
 /// Receives live updates on the daemon thread. Return promptly and dispatch UI work to the UI thread.
 #[uniffi::export(with_foreign)]
@@ -93,6 +95,7 @@ pub struct PorteroSession {
 struct AppState {
     menu: Mutex<MenuState>,
     manifests: Mutex<AppManifests>,
+    services: ServiceControl,
     refresh: Notify,
 }
 
@@ -123,6 +126,7 @@ fn start(
     let app = Arc::new(AppState {
         menu: Mutex::default(),
         manifests: Mutex::new(manifests),
+        services: ServiceControl::default(),
         refresh: Notify::new(),
     });
     let (visible, visibility) = watch::channel(false);
@@ -183,6 +187,70 @@ impl PorteroSession {
     /// Resolves an opaque panel value after an explicit Reveal action in the app.
     pub fn reveal_panel_value(&self, root: &str, id: &str) -> Option<String> {
         lock(&self.app.manifests).reveal(root, id)
+    }
+
+    /// Performs a user-selected action for the reviewed manifest revision. Call off the UI thread.
+    ///
+    /// # Errors
+    /// Returns an error if trust, dependencies, ownership or execution cannot be verified.
+    pub fn act_on_service(
+        &self,
+        root: &str,
+        id: &str,
+        revision: &str,
+        action: ServiceAction,
+        #[allow(clippy::needless_pass_by_value)] running_apps: Vec<String>,
+    ) -> Result<(), ServiceError> {
+        let menu = self.current_state();
+        if menu.scan_failed {
+            return Err(ServiceError::Unavailable);
+        }
+        let manifest = menu
+            .snapshot
+            .as_ref()
+            .and_then(|snapshot| {
+                snapshot
+                    .projects
+                    .iter()
+                    .find(|project| project.root == root)
+            })
+            .and_then(|project| project.manifest.as_ref())
+            .ok_or(ServiceError::Unavailable)?;
+        let result = self.app.services.act(
+            (root, id),
+            action,
+            &running_apps,
+            &manifest.services,
+            || lock(&self.app.manifests).approved_service(root, id, revision),
+        );
+        self.app.refresh.notify_one();
+        result
+    }
+
+    /// Returns the latest private log output for a discovered service.
+    ///
+    /// # Errors
+    /// Returns an error if the service or its logs are unavailable.
+    pub fn service_log(&self, root: &str, id: &str) -> Result<String, ServiceError> {
+        let known = lock(&self.app.menu)
+            .snapshot
+            .as_ref()
+            .is_some_and(|snapshot| {
+                snapshot
+                    .projects
+                    .iter()
+                    .find(|group| group.root == root)
+                    .and_then(|group| group.manifest.as_ref())
+                    .is_some_and(|manifest| {
+                        manifest.services.iter().any(|service| service.id == id)
+                    })
+            });
+        if !known {
+            return Err(ServiceError::LogsUnavailable);
+        }
+        LogPath::local(std::path::Path::new(root), id)
+            .and_then(|logs| logs.tail())
+            .map_err(|_| ServiceError::LogsUnavailable)
     }
 
     /// Tells the daemon whether the popover is visible so it can choose its polling rate.
@@ -276,7 +344,7 @@ impl Drop for PorteroSession {
     }
 }
 
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
     value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -370,8 +438,12 @@ async fn refresh_manifests(
     state: DaemonState,
 ) {
     let files = Arc::clone(app);
-    if let Ok(next) =
-        tokio::task::spawn_blocking(move || lock(&files.manifests).refresh(&state)).await
+    if let Ok(next) = tokio::task::spawn_blocking(move || {
+        let mut next = lock(&files.manifests).refresh(&state);
+        files.services.decorate(&mut next);
+        next
+    })
+    .await
     {
         publish(observer, &app.menu, next);
     }
@@ -540,11 +612,13 @@ mod tests {
         .unwrap();
         let before = received.recv_timeout(DEADLINE).unwrap();
         assert_eq!(before.snapshot.unwrap().projects[0].name, "Before");
+        let edited = root.join("portero.json.next");
         fs::write(
-            &manifest,
+            &edited,
             r#"{"version":1,"project":{"name":"After"},"services":[]}"#,
         )
         .unwrap();
+        fs::rename(edited, manifest).unwrap();
         let after = received.recv_timeout(DEADLINE).unwrap();
         assert_eq!(after.snapshot.unwrap().projects[0].name, "After");
         session.stop();

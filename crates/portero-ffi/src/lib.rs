@@ -3,6 +3,9 @@
 mod manifest_model;
 mod manifests;
 mod model;
+mod service_control;
+mod service_logs;
+mod service_runner;
 mod session;
 mod trust_store;
 
@@ -11,6 +14,8 @@ pub use manifest_model::{
     ManifestService, ManifestView, PanelBlock, PanelCell, PanelTone, TrustStatus,
 };
 pub use manifests::ManifestActionError;
+pub use service_control::{ServiceAction, ServiceError, ServiceState};
+pub use service_logs::run_service_log_worker;
 
 pub use model::{
     ListenerEvent, ListenerEventKind, MenuContainer, MenuDockerGroup, MenuDockerRuntime, MenuGroup,

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::service_control::ServiceState;
+
 /// Trust status of a discovered manifest.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
 pub enum TrustStatus {
@@ -72,6 +74,14 @@ pub struct ManifestService {
     pub url: Option<String>,
     /// Declared port and component ports.
     pub endpoints: Vec<ManifestEndpoint>,
+    /// Current observed or managed state.
+    pub state: ServiceState,
+    /// A supported stop action is available for the live service.
+    pub can_stop: bool,
+    /// The stack declares a stop command.
+    pub has_stack_stop: bool,
+    /// A private app-managed log exists for this service.
+    pub has_logs: bool,
 }
 
 /// A display cell or an opaque handle to a value revealed explicitly in the app.

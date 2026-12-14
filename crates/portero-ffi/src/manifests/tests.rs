@@ -138,6 +138,37 @@ fn approvals_persist_bind_to_the_exact_revision_and_never_store_raw_values() {
 }
 
 #[test]
+#[cfg(unix)]
+fn execution_checks_private_approval_and_rejects_edits_without_a_new_scan() {
+    let temp = tempfile::tempdir().unwrap();
+    let repo = repository(temp.path(), "example");
+    let root = repo.to_str().unwrap();
+    let mut state = AppManifests::new(Some(temp.path().join("Portero")));
+    let mut manifest = input();
+    manifest["services"][0]["stop"] = json!(["example-server", "X-Api-Key: fixture-header="]);
+    write(&repo, &manifest);
+    let revision = view(state.refresh(&scanned(&repo, vec![])))
+        .revision
+        .unwrap();
+    assert!(matches!(
+        state.approved_service(root, "web", &revision),
+        Err(ServiceError::Untrusted)
+    ));
+    state.approve(root, &revision).unwrap();
+    let service = state.approved_service(root, "web", &revision).unwrap();
+    assert_eq!(service.start[0], "example-server");
+    assert!(service.redactions.contains("fixture-sensitive-arg"));
+    assert!(service.redactions.contains("fixture-sensitive-env"));
+    assert!(service.redactions.contains("fixture-header="));
+    manifest["services"][0]["start"][0] = json!("replacement-server");
+    write(&repo, &manifest);
+    assert!(matches!(
+        state.approved_service(root, "web", &revision),
+        Err(ServiceError::Untrusted)
+    ));
+}
+
+#[test]
 fn only_unique_endpoints_owned_by_the_project_are_claimed() {
     let temp = tempfile::tempdir().unwrap();
     let repo = repository(temp.path(), "example");

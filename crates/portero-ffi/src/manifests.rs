@@ -16,6 +16,8 @@ use crate::manifest_model::{
     ManifestService, ManifestView, PanelBlock, PanelCell, PanelTone, TrustStatus,
 };
 use crate::model::{MenuGroup, MenuState};
+use crate::service_control::{ServiceError, ServiceState};
+use crate::service_runner::ApprovedService;
 use crate::trust_store::{TrustRecord, TrustRecords, TrustStore};
 
 const FILE_LIMIT: u64 = 1024 * 1024;
@@ -207,6 +209,70 @@ impl AppManifests {
             .map(|(_, value)| value.clone())
     }
 
+    pub(crate) fn approved_service(
+        &self,
+        root: &str,
+        id: &str,
+        revision: &str,
+    ) -> Result<ApprovedService, ServiceError> {
+        let loaded = self
+            .current(root, revision)
+            .map_err(|_| ServiceError::Untrusted)?;
+        let record = self.records().map_err(|_| ServiceError::Untrusted)?;
+        if record
+            .get(root)
+            .is_none_or(|record| record.hash != revision)
+        {
+            return Err(ServiceError::Untrusted);
+        }
+        let (index, service) = loaded
+            .manifest
+            .manifest()
+            .services
+            .iter()
+            .enumerate()
+            .find(|(_, service)| service.id == id)
+            .ok_or(ServiceError::Unavailable)?;
+        let mut next = 0;
+        let mut secrets = SecretProjection {
+            previous: BTreeMap::new(),
+            current: BTreeMap::new(),
+            next: &mut next,
+        };
+        loaded.project(&Ok(record), None, &mut secrets);
+        let mut redactions: BTreeSet<_> = secrets
+            .current
+            .into_values()
+            .map(|(_, value)| value)
+            .collect();
+        for declaration in &loaded.manifest.manifest().services {
+            redactions.extend(declaration.env.values().values().cloned());
+            for command in std::iter::once(&declaration.start).chain(&declaration.stop) {
+                let command = CommandLine::from(command.clone());
+                redactions.extend(command.sensitive_argument_literals().map(str::to_owned));
+            }
+        }
+        redactions.remove("");
+        Ok(ApprovedService {
+            repository: loaded.manifest.repository().into(),
+            id: id.into(),
+            directory: loaded
+                .manifest
+                .service_directory(index)
+                .ok_or(ServiceError::Unavailable)?
+                .into(),
+            start: service.start.clone(),
+            stop: service.stop.clone(),
+            env: service.env.values().clone(),
+            redactions,
+            panel_sources: loaded.panel_sources().cloned().collect(),
+            stack: matches!(service.kind, ServiceKind::Stack),
+            requires: service.requires.clone(),
+            requires_app: service.requires_app.clone(),
+            has_ports: service.port.is_some() || !service.components.is_empty(),
+        })
+    }
+
     fn current(&self, root: &str, expected: &str) -> Result<Loaded, ManifestActionError> {
         let path = Path::new(root);
         if !self.projects.contains_key(root) || project_at(path).is_none() {
@@ -303,7 +369,83 @@ fn read_file(files: &Dir, path: &Path, budget: &mut u64) -> io::Result<String> {
     Ok(text)
 }
 
+fn read_panel(files: &Dir, path: &Path, budget: &mut u64) -> io::Result<Vec<Block>> {
+    let text = read_file(files, path, budget)?;
+    parse_panel_blocks(&text).map_err(|_| io::Error::other("invalid panel source"))
+}
+
+pub(crate) fn refreshed_panel_secrets(
+    root: &Path,
+    sources: &mut BTreeSet<PathBuf>,
+) -> io::Result<BTreeSet<String>> {
+    if root.canonicalize()? != root {
+        return Err(io::Error::other("manifest repository changed"));
+    }
+    let loaded = load(root)
+        .and_then(Result::ok)
+        .ok_or_else(|| io::Error::other("manifest unavailable"))?;
+    let mut source_bytes = sources
+        .iter()
+        .map(|source| source.as_os_str().len() as u64 + 1)
+        .sum::<u64>();
+    for source in loaded.panel_sources() {
+        if !sources.contains(source) {
+            source_bytes += source.as_os_str().len() as u64 + 1;
+            if source_bytes > FILE_LIMIT {
+                return Err(io::Error::other("panel source history exceeds size limit"));
+            }
+            sources.insert(source.clone());
+        }
+    }
+    let mut budget = FILE_LIMIT;
+    let mut secrets = BTreeSet::new();
+    for blocks in loaded
+        .manifest
+        .manifest()
+        .panels
+        .iter()
+        .filter_map(|panel| panel.blocks.as_deref())
+    {
+        collect_panel_secrets(blocks, &mut secrets);
+    }
+    for source in sources.iter() {
+        let blocks = read_panel(&loaded.files, source, &mut budget)?;
+        collect_panel_secrets(&blocks, &mut secrets);
+    }
+    Ok(secrets)
+}
+
+fn collect_panel_secrets(blocks: &[Block], secrets: &mut BTreeSet<String>) {
+    for block in blocks {
+        match block {
+            Block::Secret { value, .. } => {
+                secrets.insert(value.clone());
+            }
+            Block::Table {
+                columns,
+                rows,
+                secret_columns,
+            } => {
+                for (index, name) in columns.iter().enumerate() {
+                    if secret_columns.contains(name) {
+                        secrets.extend(rows.iter().map(|row| row[index].clone()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 impl Loaded {
+    fn panel_sources(&self) -> impl Iterator<Item = &PathBuf> {
+        self.manifest
+            .manifest()
+            .panels
+            .iter()
+            .filter_map(|panel| panel.source.as_ref())
+    }
+
     fn project(
         &self,
         records: &Result<TrustRecords, ManifestActionError>,
@@ -334,8 +476,7 @@ impl Loaded {
                 let source = panel
                     .source
                     .as_ref()
-                    .and_then(|path| read_file(&self.files, path, &mut budget).ok())
-                    .and_then(|text| parse_panel_blocks(&text).ok());
+                    .and_then(|path| read_panel(&self.files, path, &mut budget).ok());
                 let blocks = panel.blocks.as_deref().or(source.as_deref());
                 ManifestPanel {
                     id: panel.id.clone(),
@@ -436,11 +577,29 @@ fn services(manifest: &ValidatedManifest, live: Option<&ProjectGroup>) -> Vec<Ma
                 url: component.url.clone(),
                 listening: listening(component.port.get()),
             });
+            let endpoints: Vec<_> = own_port.into_iter().chain(components).collect();
+            let stack = matches!(service.kind, ServiceKind::Stack);
+            let active = endpoints
+                .iter()
+                .filter(|endpoint| endpoint.listening)
+                .count();
+            let state = if active == 0 {
+                ServiceState::Stopped
+            } else if stack && active < endpoints.len() {
+                ServiceState::Partial
+            } else {
+                ServiceState::Running
+            };
+            let has_stack_stop = stack && service.stop.is_some();
             ManifestService {
                 id: service.id.clone(),
                 name: service.name.clone(),
                 url: service.url.clone(),
-                endpoints: own_port.into_iter().chain(components).collect(),
+                endpoints,
+                state,
+                can_stop: has_stack_stop && active > 0,
+                has_stack_stop,
+                has_logs: false,
             }
         })
         .collect()

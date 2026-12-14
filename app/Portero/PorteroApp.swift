@@ -1,8 +1,16 @@
 import AppKit
+import Darwin
 import SwiftUI
 import UserNotifications
 
 @main
+enum PorteroMain {
+    @MainActor static func main() {
+        if let status = runServiceLogWorker() { exit(status) }
+        PorteroApp.main()
+    }
+}
+
 struct PorteroApp: App {
     @State private var model = MenuModel()
     @NSApplicationDelegateAdaptor(NotificationDelegate.self) private var notificationDelegate
