@@ -168,7 +168,7 @@ Goal: anyone can install Portero.
 
 ### M5.1 PR · Signed release artifacts
 
-- [ ] Release workflow on tags (`v*`): build the universal app, sign, notarize, staple, DMG, GitHub Release with checksums. Written (`release.yml`, `scripts/package-release.sh`); tick this once the owner has added the secrets and a manual run produces a notarized DMG that opens without warnings.
+- [x] Release workflow on tags (`v*`): build the universal app, sign, notarize, staple, DMG, GitHub Release with checksums (`release.yml`, `scripts/package-release.sh`). Verified with a manual run on `main`: the DMG and the app inside pass `spctl` as "Notarized Developer ID", the tickets are stapled and the checksums match. The tag path (on-main check, draft release) is first exercised by the first real release.
 
 ### M5.2 PR · Installation and quick start
 
