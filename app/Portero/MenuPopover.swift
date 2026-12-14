@@ -31,9 +31,10 @@ struct MenuPopover: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "network")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Color.accentColor)
+            Image("PorteroMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 24, height: 27)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("menu.title")

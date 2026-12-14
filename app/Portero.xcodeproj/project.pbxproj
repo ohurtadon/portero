@@ -11,6 +11,7 @@
 		29DA23B3D5EC369E14D55D0E /* PopoverVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A0F6CCEB746B27084E951E /* PopoverVisibility.swift */; };
 		6102E1891B205E9A347CA7DC /* MenuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87BA9D32DBF172C0DA6CB952 /* MenuModel.swift */; };
 		83A3DDFA9AA3E74F02E9EB55 /* PorteroApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0C692E62A08419BB14B3C1 /* PorteroApp.swift */; };
+		A4B8DE2C64304742AAEAFD2B /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 18A1076C7A1B42BDB795DA10 /* Assets.xcassets */; };
 		9028BE176A93B6398330C70E /* PorteroFFI.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = F19182535F10A27D5F66C6A2 /* PorteroFFI.xcframework */; };
 		90CEAAC1D529F4BE1C6DB283 /* MenuPopover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16950A71362E5D820A3F0A98 /* MenuPopover.swift */; };
 		D0BBD7EC10FD3AD9E72B4830 /* portero_ffi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 197BC0EA4B6524731EA72930 /* portero_ffi.swift */; };
@@ -26,6 +27,7 @@
 		87BA9D32DBF172C0DA6CB952 /* MenuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuModel.swift; sourceTree = "<group>"; };
 		BAB6AB20BD52F11E46E6AC91 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		DA0C692E62A08419BB14B3C1 /* PorteroApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PorteroApp.swift; sourceTree = "<group>"; };
+		18A1076C7A1B42BDB795DA10 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F19182535F10A27D5F66C6A2 /* PorteroFFI.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = PorteroFFI.xcframework; path = Generated/PorteroFFI.xcframework; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -78,6 +80,7 @@
 		8A082CE21BC46AB1A93FB08E /* Portero */ = {
 			isa = PBXGroup;
 			children = (
+				18A1076C7A1B42BDB795DA10 /* Assets.xcassets */,
 				BAB6AB20BD52F11E46E6AC91 /* Localizable.xcstrings */,
 				87BA9D32DBF172C0DA6CB952 /* MenuModel.swift */,
 				16950A71362E5D820A3F0A98 /* MenuPopover.swift */,
@@ -147,6 +150,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EF94D43B6A8C793F5B2D926E /* Localizable.xcstrings in Resources */,
+				A4B8DE2C64304742AAEAFD2B /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
