@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["ports", "processes", "developer-tools", "macos"]
+categories = ["development-tools", "os::macos-apis"]
 
 [dependencies]
 listeners.workspace = true

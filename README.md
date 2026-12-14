@@ -3,13 +3,58 @@
 A macOS menu bar app that shows what is listening on your machine's ports, grouped by project, with the context that projects declare (`portero.json`) and that AI coding agents add over MCP.
 
 - Core, daemon and CLI in **Rust**; interface in **SwiftUI** (`MenuBarExtra`), bridged with UniFFI.
-- Status: the CLI and read-only menu bar app are available for local development builds.
+- Status: the app, the CLI, `portero.json` manifests and the agent integration all work today, built from source. The first signed release is still on its way.
 
 Design document: [`docs/DESIGN.md`](docs/DESIGN.md). Development plan: [`docs/PLAN.md`](docs/PLAN.md).
 
 Guides: [`portero.json` for your projects](docs/MANIFEST.md) and [using Portero from coding agents](docs/AGENTS_INTEGRATION.md) (`portero mcp`).
 
 Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md).
+
+## Install
+
+Portero needs macOS 14 (Sonoma) or later and runs on Apple silicon and Intel.
+
+| Way | Status |
+|---|---|
+| Disk image from [GitHub Releases](https://github.com/ohurtadon/portero/releases): open it and drag Portero to Applications. | Signed and notarized; waits for the first release. |
+| Homebrew: `brew install --cask ohurtadon/tap/portero` installs the app and the `portero` command. | Planned for the first release. |
+| Build from source (below). | Works today. |
+
+Until the first release, [build the menu bar app](#build-the-menu-bar-app) and, for the `portero` command, run:
+
+```sh
+cargo install --locked --path crates/portero-cli
+```
+
+## Quick start
+
+1. **Open Portero.** It lives in the menu bar, with the number of development servers next to its icon. Open its popover to see every listening port grouped by project and branch. In Settings, turn on **Open at login**, and install the `portero` command if you want it in your terminal (it links it into `/usr/local/bin`).
+2. **Look around.** Start any dev server and it shows up with its project, branch and page title. From the same row you can open it in the browser, copy its URL, reveal its folder, open a terminal there or stop it. The star marks a port as a favorite; the **Favorites** toggle limits the list to those, and a favorite that stopped stays listed as closed. From the terminal, `portero ls` prints the same list and `portero info <port>` explains one port.
+3. **Declare a project's services.** Commit a `portero.json` at the repository root:
+
+   ```json
+   {
+     "version": 1,
+     "project": { "name": "My App" },
+     "services": [
+       {
+         "id": "web",
+         "name": "Web",
+         "kind": "process",
+         "port": 3000,
+         "url": "http://localhost:3000",
+         "start": ["npm", "run", "dev"]
+       }
+     ]
+   }
+   ```
+
+4. **Trust it.** Portero shows the project's services right away, but runs nothing until you review the commands and approve them, in the app. Changing a command asks again. The commands are argument arrays that Portero launches directly, never through a shell.
+5. **Start, restart, stop.** Use the service's buttons in the popover, or `portero start|stop|restart web` from the project folder, and read its output with **Logs** or `portero logs web`. Star a service to keep it in your favorites.
+6. **Bring your agent.** [Install the plugin](#use-it-with-ai-coding-agents) so it can find free ports, label what it starts, and start or restart your trusted services over MCP.
+
+The full format is in the [`portero.json` guide](docs/MANIFEST.md).
 
 ## Use it with AI coding agents
 
