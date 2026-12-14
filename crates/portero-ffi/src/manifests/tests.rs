@@ -145,6 +145,7 @@ fn execution_checks_private_approval_and_rejects_edits_without_a_new_scan() {
     let root = repo.to_str().unwrap();
     let mut state = AppManifests::new(Some(temp.path().join("Portero")));
     let mut manifest = input();
+    manifest["services"][0]["stop"] = json!(["example-server", "X-Api-Key: fixture-header="]);
     write(&repo, &manifest);
     let revision = view(state.refresh(&scanned(&repo, vec![])))
         .revision
@@ -158,6 +159,7 @@ fn execution_checks_private_approval_and_rejects_edits_without_a_new_scan() {
     assert_eq!(service.start[0], "example-server");
     assert!(service.redactions.contains("fixture-sensitive-arg"));
     assert!(service.redactions.contains("fixture-sensitive-env"));
+    assert!(service.redactions.contains("fixture-header="));
     manifest["services"][0]["start"][0] = json!("replacement-server");
     write(&repo, &manifest);
     assert!(matches!(

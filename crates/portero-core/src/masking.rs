@@ -3,28 +3,56 @@
 const REDACTED: &str = "[redacted]";
 
 pub(crate) fn mask_arguments(arguments: &[String]) -> Vec<String> {
-    let mut mask_next = false;
-    arguments
-        .iter()
-        .map(|argument| {
-            let assignment = argument.find(['=', ':']);
-            let name = assignment.map_or(argument.as_str(), |index| &argument[..index]);
-            let sensitive = is_sensitive_name(name.trim());
-
-            // Inspect this argument even when it is masked as the preceding flag's value.
-            // A preceding flag without a value must not hide a second sensitive flag.
-            let mask_value = mask_next;
-            mask_next = sensitive && assignment.is_none() && argument.starts_with('-');
-
-            if mask_value {
+    classified_arguments(arguments)
+        .map(|(argument, separate, assignment)| {
+            if separate {
                 REDACTED.into()
-            } else if let Some(index) = assignment.filter(|_| sensitive) {
-                format!("{}{REDACTED}", &argument[..=index])
+            } else if let Some(offset) = assignment {
+                format!("{}{REDACTED}", &argument[..offset])
             } else {
-                argument.clone()
+                argument.into()
             }
         })
         .collect()
+}
+
+pub(crate) fn sensitive_literals(arguments: &[String]) -> impl Iterator<Item = &str> {
+    classified_arguments(arguments)
+        .flat_map(|(argument, separate, assignment)| {
+            [
+                (separate || assignment.is_some()).then_some(argument),
+                assignment.map(|offset| &argument[offset..]),
+            ]
+            .into_iter()
+            .flatten()
+        })
+        .flat_map(|literal| {
+            let trimmed = literal.trim();
+            [Some(literal), (trimmed != literal).then_some(trimmed)]
+                .into_iter()
+                .flatten()
+        })
+        .filter(|literal| !literal.is_empty())
+}
+
+fn classified_arguments(arguments: &[String]) -> impl Iterator<Item = (&str, bool, Option<usize>)> {
+    let mut mask_next = false;
+    arguments.iter().map(move |argument| {
+        let assignment = argument.find(['=', ':']);
+        let name = assignment.map_or(argument.as_str(), |index| &argument[..index]);
+        let sensitive = is_sensitive_name(name.trim());
+
+        // Inspect this argument even when it is masked as the preceding flag's value.
+        // A preceding flag without a value must not hide a second sensitive flag.
+        let separate = mask_next;
+        mask_next = sensitive && assignment.is_none() && argument.starts_with('-');
+
+        (
+            argument.as_str(),
+            separate,
+            assignment.filter(|_| sensitive).map(|index| index + 1),
+        )
+    })
 }
 
 fn is_sensitive_name(name: &str) -> bool {
@@ -132,6 +160,24 @@ mod tests {
                 "3000"
             ]
         );
+    }
+
+    #[test]
+    fn finds_literals_for_redacting_process_output() {
+        let command = command(&[
+            "my-app",
+            "X-Api-Key: fixture-header=",
+            "--token",
+            "fixture-token:rest",
+            "--secret",
+            "--password=fixture-password",
+            "--label=fixture-public",
+        ]);
+        let values: Vec<_> = command.sensitive_argument_literals().collect();
+        for secret in ["fixture-header=", "fixture-token:rest", "fixture-password"] {
+            assert!(values.contains(&secret));
+        }
+        assert!(!values.contains(&"fixture-public"));
     }
 
     #[test]

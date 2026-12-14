@@ -248,15 +248,8 @@ impl AppManifests {
         for declaration in &loaded.manifest.manifest().services {
             redactions.extend(declaration.env.values().values().cloned());
             for command in std::iter::once(&declaration.start).chain(&declaration.stop) {
-                let masked = CommandLine::from(command.clone()).masked_arguments();
-                for (raw, filtered) in command.iter().zip(masked) {
-                    if raw != &filtered {
-                        redactions.insert(raw.clone());
-                        if let Some((_, value)) = raw.split_once('=') {
-                            redactions.insert(value.into());
-                        }
-                    }
-                }
+                let command = CommandLine::from(command.clone());
+                redactions.extend(command.sensitive_argument_literals().map(str::to_owned));
             }
         }
         redactions.remove("");

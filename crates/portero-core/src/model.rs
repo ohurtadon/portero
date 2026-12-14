@@ -88,6 +88,12 @@ impl CommandLine {
         crate::masking::mask_arguments(&self.0)
     }
 
+    /// Returns raw sensitive argument literals for redacting captured process output.
+    /// The values are private and must stay out of display, exports and logs.
+    pub fn sensitive_argument_literals(&self) -> impl Iterator<Item = &str> {
+        crate::masking::sensitive_literals(&self.0)
+    }
+
     /// Number of arguments.
     #[must_use]
     pub fn len(&self) -> usize {
