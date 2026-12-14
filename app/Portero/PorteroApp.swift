@@ -10,7 +10,11 @@ struct PorteroApp: App {
                 .background(PopoverVisibility { model.setPopoverOpen($0) })
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: "network")
+                Image("PorteroMenuIcon")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 18, height: 18)
                 if let snapshot = model.state.snapshot {
                     Text(verbatim: snapshot.developmentCount.formatted())
                         .monospacedDigit()
