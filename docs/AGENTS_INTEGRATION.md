@@ -58,6 +58,8 @@ command = "portero"
 args = ["mcp"]
 ```
 
+Codex has a plugin format of its own, but there is no Portero plugin for it yet ([#40](https://github.com/ohurtadon/portero/issues/40)); until then paste the instructions snippet below if you want the agent to use Portero unprompted.
+
 ### Other MCP clients
 
 Most clients accept a JSON entry like this one (Cursor, Claude Desktop, Windsurf and others; the file name depends on the client):

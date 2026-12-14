@@ -157,7 +157,7 @@ Independent of M5: it needs no release, only the CLI on the `PATH`.
 - [x] Plugin `portero` (`plugins/portero/`): registers `portero mcp` and ships a skill that tells the agent when to use Portero; no hooks, commands or tools of its own.
 - [x] The repository is a plugin marketplace (`.claude-plugin/marketplace.json`); `claude plugin validate` passes for both.
 - [x] Docs: plugin install in `docs/AGENTS_INTEGRATION.md`, with an instructions snippet for clients that have no plugin.
-- [ ] Codex: decide whether it has an equivalent plugin format worth shipping (verify first); until then it uses `codex mcp add` and the snippet.
+- [x] Codex: verified. OpenAI documents an equivalent plugin format (skills and MCP servers in a marketplace), but its manifest layout is still in transition and cannot be tested against a stable release yet, so it is not shipped now: it waits in [#40](https://github.com/ohurtadon/portero/issues/40). Until then Codex uses `codex mcp add` and the snippet.
 - [x] README: a section on using Portero with AI coding agents, with the plugin install. The full quick start with screenshots stays in M5.2.
 
 **Done when**: from Claude Code, `ports_list` answers, `port_annotate` shows up in the menu bar, an untrusted `service_start` is refused, and annotations disappear with their process.
@@ -184,6 +184,7 @@ Goal: anyone can install Portero.
 
 ### M5.3 optional PR · Rust crate publication
 
-- [ ] Publish crates to crates.io if useful (`portero-core`, `portero-manifest`), reserving the names early. This block is independent of Homebrew and the app release.
+- [x] Prepare `portero-core` and `portero-manifest` for crates.io: package metadata and a README each, and `publish = false` on the other crates so they cannot be published by mistake. `cargo publish --dry-run` passes for both.
+- [ ] Publish them (reserve the names). It cannot be undone, only yanked, and it needs the owner's go-ahead and a real version number (they are at `0.0.0`). This block is independent of Homebrew and the app release.
 
 **Done when**: a clean Mac installs Portero from Homebrew, it opens without Gatekeeper warnings, and the quick start works as written.
