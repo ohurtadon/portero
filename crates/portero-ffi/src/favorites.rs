@@ -53,8 +53,12 @@ pub struct FavoritePort {
     pub port: u16,
     /// Project name as last seen, to show a closed favorite under its project.
     pub project: String,
-    /// Process or container name as last seen.
+    /// Process or container name as last seen, for display.
     pub label: Option<String>,
+    /// Name of the process that held the port as last seen. It differs from `label` for a
+    /// container, and is what the ignored-processes setting matches.
+    #[serde(default)]
+    pub process: Option<String>,
 }
 
 impl FavoritePort {
@@ -180,10 +184,10 @@ impl FavoriteStore {
 
 fn hidden_by_settings(favorite: &FavoritePort, ports: &[u16], processes: &[String]) -> bool {
     ports.contains(&favorite.port)
-        || favorite.label.as_deref().is_some_and(|label| {
+        || favorite.process.as_deref().is_some_and(|name| {
             processes
                 .iter()
-                .any(|process| process.eq_ignore_ascii_case(label))
+                .any(|process| process.eq_ignore_ascii_case(name))
         })
 }
 
@@ -245,6 +249,7 @@ mod tests {
             port,
             project: "my-app".into(),
             label: Some("node".into()),
+            process: Some("node".into()),
         }
     }
 
@@ -420,18 +425,33 @@ mod tests {
         store.set_favorite(favorite("project:/work/a", 3000), true);
         store.set_favorite(favorite("project:/work/a", 4000), true);
 
-        // Port 3000 is ignored, and the label of 4000 is `node`, which is ignored in any case.
+        // Port 3000 is ignored, and the process of 4000 is `node`, which is ignored in any case.
         let closed = store.sync(Vec::new(), vec![3000], vec!["NODE".into()]);
         assert_eq!(closed, none());
 
         // Without the settings both are closed again.
         assert_eq!(store.sync(Vec::new(), Vec::new(), Vec::new()).len(), 2);
+        // A container favorite is matched by the host process, not by the container name.
+        let mut container = favorite("docker:desktop:shop", 5432);
+        container.label = Some("shop-db-1".into());
+        container.process = Some("com.docker.backend".into());
+        store.set_favorite(container, true);
+        let closed = store.sync(Vec::new(), Vec::new(), vec!["Com.Docker.Backend".into()]);
+        assert_eq!(closed.len(), 2);
+        assert!(closed.iter().all(|f| f.scope != "docker:desktop:shop"));
+        // A container whose name equals an ignored process name is not hidden by it.
+        assert_eq!(
+            store
+                .sync(Vec::new(), Vec::new(), vec!["shop-db-1".into()])
+                .len(),
+            3
+        );
         // A different process name does not hide it.
         assert_eq!(
             store
                 .sync(Vec::new(), Vec::new(), vec!["vite".into()])
                 .len(),
-            2
+            3
         );
     }
 

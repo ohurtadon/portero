@@ -104,7 +104,10 @@ final class MenuModel {
         var live: [FavoritePort] = []
         func add(_ rows: [PortRow], scope: String, project: String) {
             live += rows.map {
-                FavoritePort(scope: scope, port: $0.port, project: project, label: $0.container?.name ?? $0.processName)
+                FavoritePort(
+                    scope: scope, port: $0.port, project: project,
+                    label: $0.container?.name ?? $0.processName, process: $0.processName
+                )
             }
         }
         for group in snapshot.projects { add(group.rows, scope: group.scope, project: group.name) }

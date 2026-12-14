@@ -213,7 +213,9 @@ struct MenuPopover: View {
                         let name = row.container?.name ?? row.processName
                         FavoriteButton(isFavorite: model.isFavorite(scope: scope, port: row.port)) { on in
                             model.setFavorite(
-                                FavoritePort(scope: scope, port: row.port, project: project, label: name), on: on
+                                FavoritePort(
+                                    scope: scope, port: row.port, project: project, label: name, process: row.processName
+                                ), on: on
                             )
                         }
                     }
