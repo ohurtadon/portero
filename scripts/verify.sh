@@ -5,7 +5,7 @@
 #   no area: picks the areas from what changed against origin/main (plus uncommitted and untracked files).
 #   --all    every area.
 #   --list   prints what would run, without running anything.
-#   Areas: rust, app, harness.
+#   Areas: rust, app, site, harness.
 #
 # An area whose files do not exist yet (no Cargo.toml, no app/) is reported as SKIPPED, not as a failure.
 # An area whose files exist but whose tool is missing (cargo, node) is a FAIL: it could not be checked.
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-ALL_AREAS="rust app harness"
+ALL_AREAS="rust app site harness"
 
 LIST=0
 ALL=0
@@ -43,6 +43,9 @@ areas_of() {
     esac
     case "$path" in
       app/*|crates/portero-ffi/*|scripts/build-xcframework.sh) add app ;;
+    esac
+    case "$path" in
+      site/*|schema/*|scripts/build-site.sh) add site ;;
     esac
     case "$path" in
       .claude/*|scripts/verify.sh|.github/workflows/*) add harness ;;
@@ -145,6 +148,12 @@ area_app() {
   step app . "XCFramework" "scripts/build-xcframework.sh"
   if [ "$FAILED" -ne "$prior_failures" ]; then return; fi
   step app . "build" "xcodebuild -project app/Portero.xcodeproj -scheme Portero -configuration Debug -destination 'platform=macOS' -derivedDataPath app/.build/DerivedData CODE_SIGNING_ALLOWED=NO build"
+}
+
+area_site() {
+  if [ ! -d "$ROOT/site" ]; then skipped site "build and checks" "no site/ directory yet"; return; fi
+  if ! command -v python3 >/dev/null 2>&1 && [ "$LIST" -eq 0 ]; then missing site "build and checks" "site/ exists but python3 is not on PATH"; return; fi
+  step site . "build and checks" "scripts/build-site.sh --check"
 }
 
 area_harness() {

@@ -176,6 +176,7 @@ Goal: anyone can install Portero.
 - [x] CLI install from the app's Settings: a symlink to `/usr/local/bin/portero` that Settings creates, updates (app moved) and removes, never touching a file or a link that is not Portero's. When the directory is not writable it shows the `sudo` command instead of asking for privileges.
 - [ ] CLI install from the cask (`binary` stanza), with the cask above.
 - [x] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples. Already served from `raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json` (public repository) and used in the design and the manifest guide.
+- [ ] Website on GitHub Pages: a static site in `site/` (no scripts or assets from other origins) deployed by `pages.yml`, which also serves the schema at `schema/v1/portero.schema.json`. Written ([`SITE.md`](SITE.md)); tick this once Pages is enabled in the repository settings and the first deployment is live. Moving the `$schema` examples to the site's URL waits on the custom domain decision (D7).
 - [ ] README with screenshots, install instructions and a quick start.
 
 ### M5.3 optional PR · Rust crate publication

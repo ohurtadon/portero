@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Portero: your agent started the app, where is it running?</title>
+  <meta name="description" content="Portero is a free, open source macOS menu bar app that shows every server running on your Mac, with the project it belongs to and what it is for. When your AI coding agent starts one, it labels it, so you open the right one in a click.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0c0d0f">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Portero: your agent started the app, where is it running?">
+  <meta property="og:description" content="A macOS menu bar app that shows every server on your Mac and which project it belongs to, and lets your AI coding agent label what it starts.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="mark" viewBox="0 0 160 180">
+      <path fill="currentColor" fill-rule="evenodd" d="M22 17h58c41 0 67 26 67 60 0 32-22 55-55 61l-7-31c18-4 29-14 29-30 0-19-12-29-34-29H54v80c0 25-12 42-32 48z M81 57a20 20 0 1 0 0 40 20 20 0 1 0 0-40z"/>
+      <circle cx="81" cy="77" r="11" fill="#20B77A"/>
+    </symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 2.8l2.9 6.1 6.6.8-4.9 4.5 1.3 6.6-5.9-3.3-5.9 3.3 1.3-6.6-4.9-4.5 6.6-.8z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7.9" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="16.1" cy="12" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="3.3"/><circle cx="12" cy="12" r="6.6"/><path d="M12 2.4v3M12 18.6v3M2.4 12h3M18.6 12h3M5.2 5.2l2.1 2.1M16.7 16.7l2.1 2.1M18.8 5.2l-2.1 2.1M7.3 16.7l-2.1 2.1"/></g></symbol>
+    <symbol id="mark-mono" viewBox="0 0 160 180">
+      <path fill="currentColor" fill-rule="evenodd" d="M22 17h58c41 0 67 26 67 60 0 32-22 55-55 61l-7-31c18-4 29-14 29-30 0-19-12-29-34-29H54v80c0 25-12 42-32 48z M81 57a20 20 0 1 0 0 40 20 20 0 1 0 0-40z"/>
+      <circle cx="81" cy="77" r="11" fill="currentColor"/>
+    </symbol>
+  </svg>
+
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#top" aria-label="Portero, back to top">
+        <svg class="brand-mark" aria-hidden="true"><use href="#mark"/></svg>
+        <span>Portero</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#why">Why</a>
+        <a href="#agents">Agents</a>
+        <a href="#features">Features</a>
+        <a href="#trust">Trust</a>
+        <a href="#manifest">Manifest</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="link-quiet" href="https://github.com/ohurtadon/portero">GitHub</a>
+        <a class="btn btn-solid btn-sm" href="#install">Download</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="wrap">
+        <h1 class="hero-title">Your agent started the app. Where is it running?</h1>
+        <p class="hero-lead">Portero shows every server on your Mac in the menu bar, with the project it belongs to and what it is for. When your coding agent starts one, it labels it, so you open the right one in a single click.</p>
+        <div class="hero-actions">
+          <a class="btn btn-solid" href="#install">Download for Mac</a>
+          <a class="btn btn-outline" href="https://github.com/ohurtadon/portero">View on GitHub</a>
+          <a class="btn btn-quiet" href="#agents">Get the Claude Code plugin</a>
+        </div>
+        <p class="hero-note">Free and open source. Works with Claude Code, Codex and any MCP client. macOS 14 or later, Apple silicon and Intel.</p>
+
+        <figure class="scene" aria-labelledby="scene-caption">
+          <div class="scene-art" aria-hidden="true">
+            <div class="menubar">
+              <span class="menubar-left"><strong>Terminal</strong><span>Shell</span><span>Edit</span><span>View</span></span>
+              <span class="menubar-right">
+                <span class="menubar-item menubar-portero"><svg class="menubar-mark"><use href="#mark-mono"/></svg>4</span>
+                <span class="menubar-item">Tue 9:41</span>
+              </span>
+            </div>
+
+            <div class="scene-body">
+              <div class="term">
+                <div class="term-bar"><i></i><i></i><i></i><span>~/my-app &nbsp;claude</span></div>
+                <pre class="term-text"><span class="t-dim">&gt;</span> Start the search branch on a free port and label it.
+
+<span class="t-on">●</span> portero:port_free
+  <span class="t-dim">⎿</span> 3001
+
+<span class="t-on">●</span> portero:port_annotate <span class="t-dim">port 3001</span>
+  <span class="t-dim">⎿</span> "Search tuning session" now shows in the menu bar
+
+<span class="t-on">●</span> Bash(npm run dev -- --port 3001)
+  <span class="t-dim">⎿</span> Local: http://localhost:3001</pre>
+              </div>
+
+              <div class="popover">
+                <div class="pop-head">
+                  <svg class="pop-mark"><use href="#mark"/></svg>
+                  <span class="pop-title">Portero</span>
+                  <span class="pop-fav"><svg class="pop-ico"><use href="#i-star"/></svg>Favorites</span>
+                </div>
+                <div class="pop-body">
+                  <div class="pop-group"><strong>my-app</strong><span>feature/search</span></div>
+                  <div class="pop-item">
+                  <div class="pop-row">
+                    <span class="pop-port">3000</span>
+                    <span class="pop-what"><span class="pop-name">node</span></span>
+                    <span class="pop-status">Listening</span>
+                    <svg class="pop-ico"><use href="#i-star"/></svg>
+                    <svg class="pop-ico"><use href="#i-more"/></svg>
+                  </div>
+                  </div>
+                  <div class="pop-item pop-item-new">
+                  <div class="pop-row">
+                    <span class="pop-port">3001</span>
+                    <span class="pop-what"><span class="pop-name">node</span></span>
+                    <span class="pop-status">Listening</span>
+                    <svg class="pop-ico"><use href="#i-star"/></svg>
+                    <svg class="pop-ico"><use href="#i-more"/></svg>
+                  </div>
+                    <div class="pop-annot">
+                      <div class="pop-annot-inner">
+                        <div class="annot-title"><strong>Search tuning session</strong><span>from Claude Code</span></div>
+                        <dl class="annot-kv">
+                          <dt>Branch</dt><dd>feature/search</dd>
+                          <dt>App</dt><dd>Storefront web</dd>
+                          <dt>Folder</dt><dd>apps/web</dd>
+                        </dl>
+                        <span class="annot-link">Open</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="pop-group"><strong>my-app-stack</strong><span>Docker Desktop</span></div>
+                  <div class="pop-item">
+                  <div class="pop-row">
+                    <span class="pop-port">5432</span>
+                    <span class="pop-what"><span class="pop-name">my-app-postgres-1</span><span class="pop-image">postgres:17</span></span>
+                    <span class="pop-status">Listening</span>
+                    <svg class="pop-ico"><use href="#i-star"/></svg>
+                    <svg class="pop-ico"><use href="#i-more"/></svg>
+                  </div>
+                  </div>
+                  <div class="pop-item">
+                  <div class="pop-row">
+                    <span class="pop-port">6379</span>
+                    <span class="pop-what"><span class="pop-name">my-app-redis-1</span><span class="pop-image">redis:7</span></span>
+                    <span class="pop-status">Listening</span>
+                    <svg class="pop-ico"><use href="#i-star"/></svg>
+                    <svg class="pop-ico"><use href="#i-more"/></svg>
+                  </div>
+                  </div>
+                </div>
+                <div class="pop-foot">
+                  <span class="pop-btn"><svg class="pop-ico"><use href="#i-gear"/></svg>Settings</span>
+                  <span class="pop-btn">Quit Portero</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption id="scene-caption" class="sr-only">An agent in a terminal asks Portero for a free port, 3001, and labels it "Search tuning session". The Portero menu bar popover lists the same port under its project, now with that label, marked as coming from Claude Code, and the branch, app and folder the agent reported.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="section" id="why">
+      <div class="wrap">
+        <h2 class="h2">You asked for an app. Now you have five servers.</h2>
+        <p class="lead">Whether you ask an agent to build a whole app or use one to move faster on your own, it starts servers for you, on ports you did not choose. Portero answers the questions that come next.</p>
+
+        <div class="ledger">
+          <div class="ledger-row">
+            <h3>"It says the app is running. Where?"</h3>
+            <p>Open the menu bar. Every server is listed with its project, its branch and a link that opens it in your browser. You never need a terminal or a command you have to remember.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>"Port 3000 was busy, so it used another one."</h3>
+            <p>The agent asks Portero for a free port and labels what it starts. You see "Search tuning session" on 3001 instead of an anonymous <code>node</code>.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>"Yesterday's server is still answering."</h3>
+            <p>Old servers are listed too, under the project they came from. Stop one with a click, after Portero shows the port and the process it will stop.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>"Three projects, three agents, one laptop."</h3>
+            <p>Servers are grouped by project and branch, and a project can declare its services so you start, stop and read their logs from the menu instead of hunting through terminal tabs.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="agents">
+      <div class="wrap split">
+        <div class="split-text">
+          <h2 class="h2">Install the plugin once. Your agent keeps Portero up to date.</h2>
+          <p class="lead">You do not have to operate Portero, your agent does. The Claude Code plugin connects Portero's MCP server and adds a skill that tells the agent when to use it, so nothing has to be written into each project's instructions.</p>
+
+          <dl class="duties">
+            <div>
+              <dt>Before it starts a server</dt>
+              <dd>It asks for a free port instead of guessing, and looks at who holds a busy one instead of killing it.</dd>
+            </div>
+            <div>
+              <dt>After it starts one</dt>
+              <dd>It labels the port with the app's name, the branch and the page to open.</dd>
+            </div>
+            <div>
+              <dt>When it stops it</dt>
+              <dd>It clears the label. Labels also expire on their own and disappear with their process, so the menu never shows stale notes.</dd>
+            </div>
+            <div>
+              <dt>In a project with a portero.json</dt>
+              <dd>It starts, stops and restarts the declared services and reads their logs, once you have trusted the manifest.</dd>
+            </div>
+          </dl>
+
+          <ul class="tools" aria-label="Tools an agent gets">
+            <li>ports_list</li><li>port_info</li><li>port_free</li><li>port_annotate</li><li>port_clear_annotation</li>
+            <li>service_list</li><li>service_start</li><li>service_stop</li><li>service_restart</li><li>service_logs</li>
+          </ul>
+          <p class="fine">An agent can never trust a manifest, run a command that is not in one you trusted, or read a secret.</p>
+        </div>
+        <div class="split-code">
+          <h3 class="h3">Claude Code plugin</h3>
+          <div class="code">
+            <button class="copy" type="button">Copy</button>
+            <pre><code>/plugin marketplace add ohurtadon/portero
+/plugin install portero@portero</code></pre>
+          </div>
+          <p class="fine">The plugin talks to the Portero app, so keep it open: turn on Open at login in Settings, and install the <code>portero</code> command from Settings too. If the app is closed, the agent tells you instead of guessing.</p>
+
+          <h3 class="h3">Codex</h3>
+          <div class="code">
+            <button class="copy" type="button">Copy</button>
+            <pre><code>codex mcp add portero -- portero mcp</code></pre>
+          </div>
+          <h3 class="h3">Any other MCP client</h3>
+          <div class="code">
+            <button class="copy" type="button">Copy</button>
+            <pre><code>{
+  "mcpServers": {
+    "portero": { "command": "portero", "args": ["mcp"] }
+  }
+}</code></pre>
+          </div>
+          <p class="fine">Clients without the plugin can get the same habit from a short snippet in their instructions file. Details are in the <a href="https://github.com/ohurtadon/portero/blob/main/docs/AGENTS_INTEGRATION.md">agent guide</a>.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="features">
+      <div class="wrap">
+        <h2 class="h2">Clear for anyone, scriptable for engineers.</h2>
+        <p class="lead">Portero scans local TCP listeners every couple of seconds and adds what a port number never had: which project, which branch and what it is for. You never need a terminal, and engineers still get one.</p>
+
+        <div class="ledger">
+          <div class="ledger-row">
+            <h3>Grouped by project</h3>
+            <p>Ports sit under the repository and branch that own them, named from <code>portero.json</code> or the folder. Containers group by Docker engine and Compose project. Everything else goes under No project, and macOS's own listeners stay collapsed under System.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>Start and stop from the menu</h3>
+            <p>Services a project declares start, stop and restart from the popover. A stack of containers shows as running, partial or stopped, and its log opens in one click.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>A note on every port</h3>
+            <p>Agents and manifests attach notes such as "API with the new search index". They show up where you look, and they disappear when the process does.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>Favorites that stay visible</h3>
+            <p>Star the ports you check all day. When one closes it stays in the list, dimmed and marked Closed, so you notice it went down.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>Stopping is deliberate</h3>
+            <p>Stopping a process that is not a declared service shows the port and the PID and asks first. Portero only stops processes that belong to you.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>A command line when you want one</h3>
+            <p><code>portero ls</code> prints the same list in a terminal, and <code>--json</code> gives scripts a stable format. The menu bar and the command line read the same data.</p>
+          </div>
+          <div class="ledger-row">
+            <h3>Easy to find again</h3>
+            <p>If the menu bar is crowded or the notch hides the icon, opening Portero again from Spotlight or Finder shows the same list in a window.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="trust">
+      <div class="wrap">
+        <h2 class="h2">Nothing runs until you say so.</h2>
+        <p class="lead">A <code>portero.json</code> can list commands, so Portero treats every manifest as untrusted until you review it in the app. That rule has no side doors.</p>
+
+        <div class="pillars">
+          <div class="pillar">
+            <h3>You trust each manifest</h3>
+            <p>Trust is granted only in the app's own review window, where you see the exact commands. It cannot be granted from the command line, the socket or MCP, and a changed command asks again.</p>
+          </div>
+          <div class="pillar">
+            <h3>No shell</h3>
+            <p>Commands are lists of arguments, launched directly. There is no shell to interpret a string, so nothing can hide in one.</p>
+          </div>
+          <div class="pillar">
+            <h3>Secrets stay hidden</h3>
+            <p>Environment values and secret panels never reach logs, the CLI output or what an agent receives. Command lines are masked for common secret names.</p>
+          </div>
+          <div class="pillar">
+            <h3>Nothing leaves your Mac</h3>
+            <p>Portero only talks to 127.0.0.1 and the Docker socket. It has no telemetry and no accounts.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="manifest">
+      <div class="wrap split">
+        <div class="split-text">
+          <h2 class="h2">Describe a project once.</h2>
+          <p class="lead">Commit a <code>portero.json</code> at the root of the repository. Portero shows its services as soon as it detects the project, and starts them once you trust the file.</p>
+          <p class="body">Services can need other services or a running app such as Docker, and a stack can list the components it brings up. Editors complete and validate the file with the <a href="schema/v1/portero.schema.json">JSON Schema</a>.</p>
+          <p class="fine">Every field is in the <a href="https://github.com/ohurtadon/portero/blob/main/docs/MANIFEST.md">manifest guide</a>.</p>
+        </div>
+        <div class="split-code">
+          <div class="code code-file">
+            <div class="code-name">portero.json</div>
+            <pre><code>{
+  <span class="k">"version"</span>: <span class="n">1</span>,
+  <span class="k">"project"</span>: { <span class="k">"name"</span>: <span class="s">"My App"</span> },
+  <span class="k">"services"</span>: [
+    {
+      <span class="k">"id"</span>: <span class="s">"web"</span>,
+      <span class="k">"name"</span>: <span class="s">"Web"</span>,
+      <span class="k">"kind"</span>: <span class="s">"process"</span>,
+      <span class="k">"port"</span>: <span class="n">3000</span>,
+      <span class="k">"url"</span>: <span class="s">"http://localhost:3000"</span>,
+      <span class="k">"start"</span>: [<span class="s">"npm"</span>, <span class="s">"run"</span>, <span class="s">"dev"</span>]
+    },
+    {
+      <span class="k">"id"</span>: <span class="s">"data"</span>,
+      <span class="k">"name"</span>: <span class="s">"Data stack"</span>,
+      <span class="k">"kind"</span>: <span class="s">"stack"</span>,
+      <span class="k">"start"</span>: [<span class="s">"docker"</span>, <span class="s">"compose"</span>, <span class="s">"up"</span>, <span class="s">"-d"</span>],
+      <span class="k">"stop"</span>: [<span class="s">"docker"</span>, <span class="s">"compose"</span>, <span class="s">"down"</span>],
+      <span class="k">"requires_app"</span>: <span class="s">"Docker"</span>,
+      <span class="k">"components"</span>: [
+        { <span class="k">"id"</span>: <span class="s">"db"</span>, <span class="k">"name"</span>: <span class="s">"Postgres"</span>, <span class="k">"port"</span>: <span class="n">5432</span> }
+      ]
+    }
+  ]
+}</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="install">
+      <div class="wrap">
+        <h2 class="h2">Install Portero.</h2>
+        <p class="lead">Portero is built for macOS 14 (Sonoma) or later and runs natively on Apple silicon and Intel. It is not in the Mac App Store, because the App Store sandbox would stop it from seeing other apps' processes.</p>
+
+        <div class="ledger">
+          <div class="ledger-row">
+            <div>
+              <h3>Download the app</h3>
+              <p class="status">The first signed release is still on its way.</p>
+            </div>
+            <div>
+              <p>A signed and notarized disk image will be on GitHub Releases. Open it, drag Portero to Applications, and turn on Open at login in Settings if you want it always there.</p>
+              <p><a class="btn btn-solid btn-sm" href="https://github.com/ohurtadon/portero/releases">Go to releases</a></p>
+            </div>
+          </div>
+          <div class="ledger-row">
+            <div>
+              <h3>Homebrew</h3>
+              <p class="status">Planned for the first release.</p>
+            </div>
+            <div>
+              <p>The cask installs the app and the <code>portero</code> command together.</p>
+              <div class="code">
+                <button class="copy" type="button">Copy</button>
+                <pre><code>brew install --cask portero</code></pre>
+              </div>
+            </div>
+          </div>
+          <div class="ledger-row">
+            <div>
+              <h3>Build from source</h3>
+              <p class="status">Works today.</p>
+            </div>
+            <div>
+              <p>You need the stable Rust toolchain. Full Xcode is only required to build the menu bar app. This installs the <code>portero</code> command, which gives you <code>portero ls</code> and the MCP server.</p>
+              <div class="code">
+                <button class="copy" type="button">Copy</button>
+                <pre><code>git clone https://github.com/ohurtadon/portero
+cd portero
+cargo install --locked --path crates/portero-cli</code></pre>
+              </div>
+              <p class="fine">Steps for the menu bar app are in the <a href="https://github.com/ohurtadon/portero#build-the-menu-bar-app">README</a>.</p>
+            </div>
+          </div>
+          <div class="ledger-row">
+            <div>
+              <h3>Connect your agent</h3>
+              <p class="status">Once the app is installed.</p>
+            </div>
+            <div>
+              <p>Add the Claude Code plugin, or register the MCP server in Codex or any other client. After that your agent labels what it starts and you can stop thinking about ports.</p>
+              <p><a class="btn btn-outline btn-sm" href="#agents">See how</a></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="wrap faq-wrap">
+        <h2 class="h2">Questions</h2>
+        <div class="faq">
+          <details>
+            <summary>Is Portero free?</summary>
+            <p>Yes. It is open source under your choice of the MIT or the Apache 2.0 license.</p>
+          </details>
+          <details>
+            <summary>Does it send data anywhere?</summary>
+            <p>No. Portero has no telemetry and no accounts. Its only network activity is probing local servers on 127.0.0.1 and talking to the Docker socket.</p>
+          </details>
+          <details>
+            <summary>Who keeps Portero up to date, me or my agent?</summary>
+            <p>Your agent. With the plugin installed it checks for a free port before it starts a server, labels the server afterwards and clears the label when it stops it. You only review and trust manifests, and keep the app open.</p>
+          </details>
+          <details>
+            <summary>Do I need the plugin?</summary>
+            <p>No. Portero works on its own and lists every listening port. The plugin, or an MCP registration in another client, is what lets your agent add labels and use the services of a trusted manifest.</p>
+          </details>
+          <details>
+            <summary>Can an agent run any command it wants?</summary>
+            <p>No. An agent can start, stop and restart only the services declared in a manifest that you trusted in the app. It cannot trust a manifest itself, and it never receives secret values.</p>
+          </details>
+          <details>
+            <summary>Do I need a portero.json?</summary>
+            <p>No. Without one, Portero still lists every listening port and groups it by Git repository. The manifest adds names, links, start and stop commands, and panels of extra information.</p>
+          </details>
+          <details>
+            <summary>Which Macs does it support?</summary>
+            <p>macOS 14 (Sonoma) or later, on Apple silicon and Intel. The core and the command line tool are written in Rust and are not tied to macOS, but the interface is macOS only for now.</p>
+          </details>
+          <details>
+            <summary>Why is it not in the Mac App Store?</summary>
+            <p>Apps in the App Store run in a sandbox that blocks seeing other apps' processes and sending them signals, which is what Portero is for. It is signed with a Developer ID and notarized by Apple instead.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section class="closer">
+      <div class="wrap">
+        <h2 class="h2">Know where your app is running.</h2>
+        <div class="hero-actions">
+          <a class="btn btn-solid" href="#install">Download for Mac</a>
+          <a class="btn btn-outline" href="https://github.com/ohurtadon/portero">View on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="footer-brand">
+        <a class="brand" href="#top" aria-label="Portero, back to top">
+          <svg class="brand-mark" aria-hidden="true"><use href="#mark"/></svg>
+          <span>Portero</span>
+        </a>
+        <p>A doorman for your local ports. Free and open source under the MIT or Apache 2.0 license.</p>
+      </div>
+      <nav class="footer-links" aria-label="Project">
+        <a href="https://github.com/ohurtadon/portero">GitHub</a>
+        <a href="https://github.com/ohurtadon/portero/blob/main/docs/MANIFEST.md">Manifest guide</a>
+        <a href="https://github.com/ohurtadon/portero/blob/main/docs/AGENTS_INTEGRATION.md">Agent guide</a>
+        <a href="https://github.com/ohurtadon/portero/blob/main/docs/DESIGN.md">Design</a>
+        <a href="https://github.com/ohurtadon/portero/blob/main/SECURITY.md">Security</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="main.js" defer></script>
+</body>
+</html>
