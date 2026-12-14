@@ -150,7 +150,7 @@ Independent of M5: it needs no release, only the CLI on the `PATH`.
 - [x] The repository is a plugin marketplace (`.claude-plugin/marketplace.json`); `claude plugin validate` passes for both.
 - [x] Docs: plugin install in `docs/AGENTS_INTEGRATION.md`, with an instructions snippet for clients that have no plugin.
 - [ ] Codex: decide whether it has an equivalent plugin format worth shipping (verify first); until then it uses `codex mcp add` and the snippet.
-- [ ] Mention the plugin install in the README quick start (with M5.2).
+- [x] README: a section on using Portero with AI coding agents, with the plugin install. The full quick start with screenshots stays in M5.2.
 
 **Done when**: from Claude Code, `ports_list` answers, `port_annotate` shows up in the menu bar, an untrusted `service_start` is refused, and annotations disappear with their process.
 
