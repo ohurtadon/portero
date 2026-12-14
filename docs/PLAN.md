@@ -11,7 +11,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 | M2 · Menu bar app (design v1) | In progress |
 | M3 · Manifest and trust (design v2) | In progress |
 | M4 · Agents: socket and MCP (design v3) | In progress |
-| M5 · Release | Not started |
+| M5 · Release | In progress |
 
 Update this table, and the task checkboxes, in the same pull request that completes the work.
 
@@ -164,11 +164,11 @@ Independent of M5: it needs no release, only the CLI on the `PATH`.
 
 Goal: anyone can install Portero.
 
-- [ ] Owner decision: Apple Developer Program account for Developer ID signing and notarization.
+- [x] Owner decision: Apple Developer Program account for Developer ID signing and notarization. **Decided**: the owner has the account; CI signs and notarizes with an App Store Connect API key (setup in [`RELEASING.md`](RELEASING.md)).
 
 ### M5.1 PR · Signed release artifacts
 
-- [ ] Release workflow on tags (`v*`): build the universal app, sign, notarize, staple, DMG, GitHub Release with checksums.
+- [ ] Release workflow on tags (`v*`): build the universal app, sign, notarize, staple, DMG, GitHub Release with checksums. Written (`release.yml`, `scripts/package-release.sh`); tick this once the owner has added the secrets and a manual run produces a notarized DMG that opens without warnings.
 
 ### M5.2 PR · Installation and quick start
 
