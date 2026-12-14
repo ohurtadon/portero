@@ -7,6 +7,7 @@ mod service_control;
 mod service_logs;
 mod service_runner;
 mod session;
+mod socket_services;
 mod trust_store;
 
 pub use manifest_model::{

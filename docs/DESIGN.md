@@ -97,13 +97,15 @@ A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) t
 
 In v1, **the daemon runs inside the app** (a tokio runtime on a background thread, started by the FFI layer). One process, launched at login with `SMAppService`. No `launchd` agents to install, one signed binary.
 
-If the app is not running, the CLI falls back to **direct read-only mode**: it detects on its own (`portero ls` works) but there are no annotations, logs or actions. A headless `porterod` (Linux, servers) remains possible later without changing the protocol.
+If the app is not running, the CLI falls back to **direct read-only mode**: it detects on its own (`portero ls` works) but there are no annotations, logs or actions. It also scans directly while the app has no current snapshot. A headless `porterod` (Linux, servers) remains possible later without changing the protocol.
 
 ### Socket and protocol
 
-- Unix socket at `~/Library/Application Support/Portero/portero.sock`, in a `0700` directory.
-- On accept, the peer's user is checked (`getpeereid`): same user only.
-- JSON-RPC 2.0, one message per line. The same operations as the MCP tools (section 5.4), plus `subscribe` for events.
+- Unix socket at `~/Library/Application Support/Portero/portero.sock` (mode `0600`), in a directory owned by the user with mode `0700`. The app creates the directory if needed and refuses to serve, and the CLI refuses to connect, when it is not private. A stale socket file is replaced; a live one means another instance is running, and the app then works without a socket. The app removes its socket when it quits.
+- On accept, the peer's user is checked (`getpeereid`): same user only. At most 32 connections at a time.
+- JSON-RPC 2.0, one message per line (1 MiB per request). The same operations as the MCP tools (section 5.4), plus `hello` (protocol version, currently `1`) and `subscribe`, after which the connection also receives `event` notifications (`port_opened`, `port_closed`, `status_changed`). Results carry `"version": 1`; adding fields keeps the version. Standard JSON-RPC error codes apply; Portero's own errors use `-32000` with a stable `data.reason` (`untrusted`, `not_found`, `busy`, `unavailable` and so on).
+- Implemented in M4.1: `hello`, `ports_list`, `port_info`, `service_list`, `service_start`, `service_stop`, `service_restart`, `service_logs` and `subscribe`. Service methods name a project by its canonical repository root. They act only when the app shows the manifest as trusted, through the same revalidation as the app's own buttons (section 6). For `requires_app`, the app reports its running apps when a socket request needs them. No method changes trust.
+- `PORTERO_SOCKET` points the CLI at another socket (used by tests); the app always serves the fixed path.
 - `portero mcp` is a thin translator: an MCP server over stdio (the `rmcp` crate) that speaks JSON-RPC to the socket. Any agent can register it without networking:
 
 ```bash
@@ -146,11 +148,13 @@ Each snapshot builds on one listener scan and enriches its included listeners wi
 
 Callers can supply verified Apple signatures and choose whether to probe HTTP globally or skip specific ports. The app can omit ports and process names from snapshots and probing. Probe only development listeners that can receive IPv4 loopback traffic and have a single possible owner at that endpoint in the full scan. An ambiguous endpoint or a probe with no HTTP response leaves the listener visible without HTTP metadata.
 
-### CLI (v0)
+### CLI
 
 `portero ls` renders the local snapshot as a table with Git groups, branches when known, and a No project section. `--all` adds System. `--json` produces a document with `version: 1` and `projects`, `no_project`, and `system` arrays. Each project has `root`, `name`, `branch`, and `listeners`. Each listener reports `port`, `protocol`, `addresses`, `process_id`, `process_name`, `category`, and `http`. Unknown optional values are `null`, and the `system` array is empty without `--all`. The list includes HTTP status and title when available.
 
-`portero info <port>` reports every listener on that TCP port, including system listeners, with available process, masked arguments, folder, project, branch, and HTTP details. It only sends HTTP probes for the requested port and exits with an error if there is no matching listener.
+`portero info <port>` reports every listener on that TCP port, including system listeners, with available process, masked arguments, folder, project, branch, container, and HTTP details. It only sends HTTP probes for the requested port and exits with an error if there is no matching listener.
+
+When the app is running, `ls` and `info` read the app's snapshot over the socket (`ports_list`, `port_info`) and print the same formats; otherwise they scan directly. `portero logs <service> [--lines <n>]` and `portero start|stop|restart <service>` need the app. They act on the Git project that contains the current folder, or `--project <dir>`. Log lines are untrusted output and are printed with control characters escaped. A refused action exits with an error, for example when the manifest is not trusted in the app.
 
 ### Pace
 

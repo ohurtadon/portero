@@ -10,7 +10,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 | M1 · Core and CLI (design v0) | Complete |
 | M2 · Menu bar app (design v1) | In progress |
 | M3 · Manifest and trust (design v2) | In progress |
-| M4 · Agents: socket and MCP (design v3) | Not started |
+| M4 · Agents: socket and MCP (design v3) | In progress |
 | M5 · Release | Not started |
 
 Update this table, and the task checkboxes, in the same pull request that completes the work.
@@ -130,8 +130,8 @@ Goal: coding agents can ask Portero what is running and add context.
 
 ### M4.1 PR · Authenticated local socket and CLI
 
-- [ ] Unix socket at `~/Library/Application Support/Portero/portero.sock` in a `0700` directory; reject peers with a different uid (`getpeereid`); JSON-RPC 2.0, one message per line; `subscribe` for events.
-- [ ] CLI talks to the socket when the app is running and falls back to direct read-only mode otherwise. Add `portero logs` and `portero start|stop`, with the daemon enforcing existing trust checks.
+- [x] Unix socket at `~/Library/Application Support/Portero/portero.sock` in a `0700` directory; reject peers with a different uid (`getpeereid`); JSON-RPC 2.0, one message per line; `subscribe` for events.
+- [x] CLI talks to the socket when the app is running and falls back to direct read-only mode otherwise. Add `portero logs` and `portero start|stop`, with the daemon enforcing existing trust checks.
 
 ### M4.2 PR · Agent tools and annotations end to end
 

@@ -8,14 +8,19 @@ repository.workspace = true
 
 [dependencies]
 portero-core = { path = "../portero-core" }
-tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 
 [target.'cfg(unix)'.dependencies]
 bollard.workspace = true
+rustix.workspace = true
 sysinfo.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["io-util", "test-util"] }
+tempfile = "3"
+tokio = { workspace = true, features = ["io-util", "rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true
