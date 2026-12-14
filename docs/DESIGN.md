@@ -327,6 +327,7 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 
 - **macOS 14 or later** (decision D3). `MenuBarExtra` and `SMAppService` exist since macOS 13.
 - **Outside the Mac App Store**: the App Store sandbox prevents seeing other apps' processes and sending signals. Signed with Developer ID and notarized; installed via DMG and a Homebrew cask (`brew install --cask portero`). The CLI ships inside the app and is linked to `/usr/local/bin` from Settings (or by the cask). Settings only creates, updates or removes a symlink that points at a Portero helper; it never replaces another file, and when the directory is not writable it shows the `sudo` command to run instead of asking for administrator privileges. The release pipeline, its secrets and how to cut a version are in [`RELEASING.md`](RELEASING.md).
+- **Website**: a static site in `site/`, deployed to GitHub Pages by a workflow (decision D7). It follows the app's rule that nothing leaves the machine: system fonts, one tiny script for copy buttons, and no analytics, CDNs or other third-party requests; `scripts/build-site.sh` fails the build if that changes. The manifest JSON Schema is served from it at a versioned path (`schema/v1/`). How it is built and deployed is in [`SITE.md`](SITE.md).
 - Development requirements: stable Rust (`rustup`) with the macOS targets and full Xcode. The XCFramework script runs the Swift bindings generator from the workspace's locked UniFFI version.
 - The core and the CLI are cross-platform from day one (the detection crate covers Linux and Windows); only the interface is macOS-specific.
 
@@ -385,3 +386,4 @@ Each phase closes with its tests green and something usable.
 | D4 | Repository visibility | **Decided**: public. Changes to `main` go through pull requests only. |
 | D5 | Manifest file name | **Decided**: `portero.json` at the repository root. |
 | D6 | UDP in v1? | **Decided**: no; v1 detects listening TCP only. |
+| D7 | Website | **Decided**: a static site in `site/` on GitHub Pages, in this repository. **Open (owner)**: whether to buy a custom domain. Decide it before the `$schema` URL goes into public examples, because that URL ends up in other people's manifests and a `github.io` address breaks if the account or repository is renamed. |

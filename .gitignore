@@ -23,3 +23,6 @@ xcuserdata/
 
 # Release packaging output
 /dist/
+
+# Website build output
+/_site/
