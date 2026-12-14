@@ -55,6 +55,7 @@ Portero                                   12 ports   ⚙︎
 
 - **Grouped by project**: the manifest's name or, without one, the git repository's root folder name. Containers outside a repository are grouped by Docker engine and Compose project. "No project" holds the other ungrouped processes and "System" (collapsed) holds macOS's own listeners (AirPlay on 5000/7000, `rapportd`, `ControlCenter`…).
 - **Per row**: status, name, port, and actions: open in the browser, copy URL, view log, reveal the folder in Finder, open a terminal there, stop; and start, for manifest services that are not running.
+- **Favorites**: a star on each row marks the port as a favorite, and a **Favorites** toggle in the top-right corner of the popover and the window limits the list to favorites. A favorite is the pair of a project and a port, so the same port number in another project is a different entry. The project is the canonical Git repository root; for containers outside a repository it is their Docker engine and Compose group, and listeners with no project share one "No project" scope. The process is not part of the key, so a favorite survives restarting the server. System listeners cannot be favorites. A favorite that is not listening stays in the list, dimmed and marked **Closed**, under the name it last had; every other closed port leaves the list (see "Closed ports" in section 4). Favorites are local app state: they are saved in `~/Library/Application Support/Portero/favorites.json` (versioned, at most 500 entries, `0600` in a `0700` folder) and cannot be read or changed through the CLI, the socket or MCP. They grant no trust and run nothing. Moving or renaming a project's folder starts it with no favorites.
 - **Stop** a process owned by the current user (with a confirmation if it is not a manifest service). The confirmation identifies the port and PID and explains the forced stop.
 - **Project panels** (test accounts, links…) are collapsible and show where they come from: "from manifest" or "from Claude Code".
 - **Notifications** (opt in): a development listener disappeared during live polling. Manifest-backed notifications in M3 cover service failures, port conflicts and manifest changes that need approval.
@@ -135,6 +136,12 @@ When a port scan sees a known Docker Desktop (`com.docker.backend`, `vpnkit`) or
 ### HTTP probing
 
 For development ports, start with `GET /` on `127.0.0.1:<port>`. The blocking `ureq` client uses no proxy. Follow up to three redirects on the same HTTP origin, with one 1.5 s timeout for the entire probe. Record the last HTTP status code, the HTML title, and any same-origin favicon URL declared in the first 64 KiB of the body. Do not fetch the favicon. Probing can be turned off globally and per port, since a request may have side effects on unusual servers.
+
+### Closed ports
+
+The snapshot lists only sockets that are listening at the time of the scan, so a port that was closed after being seen is not listed: its row disappears on the next scan, and `port_closed` is emitted. The app keeps no history of closed ports, except favorites (section 2), which it shows as **Closed** until they listen again.
+
+An HTTP `404` does not mean the port is gone. The probe received a response, so the server is alive and only has no route for `/`. Such a listener stays listed with its status, shown like any other response instead of as a warning. Other `4xx` and `5xx` statuses keep the warning color.
 
 ### Classification
 

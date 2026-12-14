@@ -4,6 +4,7 @@ use std::net::IpAddr;
 use portero_core::{Category, DockerRuntime, Snapshot, SnapshotListener, docker_runtime};
 use portero_daemon::{DaemonState, Event};
 
+use crate::favorites::{docker_scope, project_scope};
 use crate::manifest_model::{ManifestView, PanelBlock};
 
 /// A read-only listener row. Service-supplied text is plain and untrusted.
@@ -73,6 +74,8 @@ pub struct MenuProcessId {
 /// One Git project and its listeners.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MenuGroup {
+    /// Favorites scope of this project: the canonical repository root with a prefix.
+    pub scope: String,
     /// Repository root, which distinguishes projects with the same name.
     pub root: String,
     /// Display name for the project.
@@ -97,6 +100,8 @@ pub enum MenuDockerRuntime {
 /// Containers that could not be associated with a local Git repository.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MenuDockerGroup {
+    /// Favorites scope of this group.
+    pub scope: String,
     /// Group identity scoped to the runtime.
     pub id: String,
     /// Engine that published these ports.
@@ -216,6 +221,7 @@ impl From<&Snapshot> for MenuSnapshot {
             .projects
             .iter()
             .map(|group| MenuGroup {
+                scope: project_scope(&group.project.root.to_string_lossy()),
                 root: group.project.root.to_string_lossy().into_owned(),
                 name: group.project.name.clone(),
                 branch: group.project.branch.clone(),
@@ -250,8 +256,10 @@ impl From<&Snapshot> for MenuSnapshot {
                     DockerRuntime::Desktop => ("desktop", MenuDockerRuntime::Desktop),
                     DockerRuntime::OrbStack => ("orbstack", MenuDockerRuntime::OrbStack),
                 };
+                let id = format!("{prefix}:{}", project.unwrap_or_default());
                 MenuDockerGroup {
-                    id: format!("{prefix}:{}", project.unwrap_or_default()),
+                    scope: docker_scope(&id),
+                    id,
                     runtime,
                     compose_project: project.map(str::to_owned),
                     rows,
@@ -343,6 +351,52 @@ mod tests {
         assert_eq!(metadata.compose_project.as_deref(), Some("my-app"));
         assert_eq!(metadata.name, "my-app-db-1");
         assert_eq!(metadata.image.as_deref(), Some("example.test/db:dev"));
+    }
+
+    #[test]
+    fn a_listener_that_answers_404_is_alive_and_stays_listed() {
+        // `GET /` returning 404 means the server is up and has no route for `/`. Only a socket
+        // that stopped listening leaves the snapshot, so the row keeps its status.
+        let entry = SnapshotListener {
+            listener: Listener {
+                port: 4000,
+                protocol: Protocol::Tcp,
+                addresses: vec!["127.0.0.1".parse().unwrap()],
+                process: ProcessId { pid: 7, start: 1 },
+            },
+            process: None,
+            category: Category::Development,
+            http: Some(portero_core::HttpProbeResult {
+                status: 404,
+                title: None,
+                favicon_url: None,
+            }),
+            container: None,
+        };
+        let menu = MenuSnapshot::from(&Snapshot {
+            no_project: vec![entry],
+            ..Snapshot::default()
+        });
+        assert_eq!(menu.no_project.len(), 1);
+        assert_eq!(menu.no_project[0].http_status, Some(404));
+    }
+
+    #[test]
+    fn groups_carry_the_scope_favorites_use() {
+        let root = std::path::PathBuf::from("/no/such/repo");
+        let menu = MenuSnapshot::from(&Snapshot {
+            projects: vec![portero_core::ProjectGroup {
+                project: portero_core::Project {
+                    root: root.clone(),
+                    name: "repo".into(),
+                    branch: None,
+                },
+                listeners: Vec::new(),
+            }],
+            ..Snapshot::default()
+        });
+        assert_eq!(menu.projects[0].scope, project_scope("/no/such/repo"));
+        assert_eq!(menu.projects[0].scope, "project:/no/such/repo");
     }
 
     #[test]

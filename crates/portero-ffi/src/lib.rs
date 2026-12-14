@@ -1,6 +1,7 @@
 //! UniFFI interface for the local daemon, listener actions and preferences.
 
 mod annotations;
+mod favorites;
 mod manifest_model;
 mod manifests;
 mod model;
@@ -11,6 +12,7 @@ mod session;
 mod socket_services;
 mod trust_store;
 
+pub use favorites::{FavoritePort, FavoriteStore, favorite_scope_no_project};
 pub use manifest_model::{
     ExecutionSummary, ManifestEndpoint, ManifestLocation, ManifestPanel, ManifestReview,
     ManifestService, ManifestView, PanelBlock, PanelCell, PanelTone, TrustStatus,

@@ -96,6 +96,12 @@ Goal: the app replaces running `portero ls` by hand.
 
 - [x] Docker enrichment with `bollard`: match published TCP ports to containers and show the container name and image. Group by repository when the Compose working directory is inside it, or by engine and Compose project otherwise. Preserve host listeners when Docker is unavailable. Test repository grouping and the menu model.
 
+### M2.5 PR · Favorite ports and closed ports (issue #28)
+
+- [x] Favorites: a port is marked per project and port together, from a star on each row. A Favorites toggle in the top-right corner of the popover and the window limits the list to favorites. They persist in the app's own folder and cannot be set from the CLI, the socket or MCP.
+- [x] Closed ports: a port that stopped listening leaves the list unless it is a favorite, which stays visible marked as closed. A listener that answers `404` is alive and stays listed, no longer shown as a warning.
+- [x] Tests for the favorite key, persistence, and the closed-port rule.
+
 **Done when**: on the owner's machine, the menu bar shows every dev server of a real multi-project setup correctly grouped (Docker containers included), and stopping one from the app works.
 
 ## M3 · Manifest and trust (design v2)
