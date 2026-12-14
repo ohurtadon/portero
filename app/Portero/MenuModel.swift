@@ -8,7 +8,7 @@ import UserNotifications
 final class MenuModel {
     private(set) var state = MenuState(snapshot: nil, scanFailed: false)
     private(set) var preferences: MenuPreferences
-    private(set) var notificationsEnabled: Bool
+    private var notificationsEnabled: Bool
     private(set) var notificationPermissionFailed = false
     private(set) var requestingNotificationPermission = false
     private(set) var actionMessage: String?
@@ -52,6 +52,21 @@ final class MenuModel {
         session?.setPopoverOpen(open: open)
     }
 
+    var probeHTTP: Bool {
+        get { preferences.probeHttp }
+        set { updatePreferences { $0.probeHttp = newValue } }
+    }
+
+    var pollingInterval: UInt32? {
+        get { preferences.intervalSeconds }
+        set { updatePreferences { $0.intervalSeconds = newValue } }
+    }
+
+    var notifyOnClose: Bool {
+        get { notificationsEnabled }
+        set { Task { await setNotificationsEnabled(newValue) } }
+    }
+
     func updatePreferences(_ update: (inout MenuPreferences) -> Void) {
         update(&preferences)
         defaults.set(preferences.probeHttp, forKey: Key.probe)
@@ -61,7 +76,7 @@ final class MenuModel {
         session?.setPreferences(preferences: preferences)
     }
 
-    func setNotificationsEnabled(_ enabled: Bool) async {
+    private func setNotificationsEnabled(_ enabled: Bool) async {
         notificationPermissionFailed = false
         if enabled {
             requestingNotificationPermission = true

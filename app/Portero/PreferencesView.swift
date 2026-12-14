@@ -3,11 +3,12 @@ import ServiceManagement
 import SwiftUI
 
 struct PreferencesView: View {
-    let model: MenuModel
+    @Bindable var model: MenuModel
     @State private var ignoredPorts = ""
     @State private var ignoredProcesses = ""
     @State private var invalidPorts = false
     @State private var loginStatus = SMAppService.mainApp.status
+    @State private var openAtLogin = false
     @State private var loginError = false
 
     private let intervals: [UInt32] = [1, 2, 5, 10, 15, 30, 60]
@@ -15,20 +16,17 @@ struct PreferencesView: View {
     var body: some View {
         Form {
             Section("settings.general") {
-                Toggle("settings.login", isOn: Binding(
-                    get: { loginStatus == .enabled || loginStatus == .requiresApproval },
-                    set: setLoginItem
-                ))
+                Toggle("settings.login", isOn: $openAtLogin)
+                    .onChange(of: openAtLogin) {
+                        if openAtLogin != loginRegistered { setLoginItem(openAtLogin) }
+                    }
                 if loginStatus == .requiresApproval {
                     Button("settings.login-approval") { SMAppService.openSystemSettingsLoginItems() }
                 }
                 if loginError {
                     Text("settings.login-error").foregroundStyle(.secondary)
                 }
-                Toggle("settings.notifications", isOn: Binding(
-                    get: { model.notificationsEnabled },
-                    set: { enabled in Task { await model.setNotificationsEnabled(enabled) } }
-                ))
+                Toggle("settings.notifications", isOn: $model.notifyOnClose)
                 .disabled(model.requestingNotificationPermission)
                 if model.notificationPermissionFailed {
                     Text("settings.notification-error").foregroundStyle(.secondary)
@@ -36,14 +34,8 @@ struct PreferencesView: View {
             }
 
             Section("settings.scanning") {
-                Toggle("settings.probe-http", isOn: Binding(
-                    get: { model.preferences.probeHttp },
-                    set: { enabled in model.updatePreferences { $0.probeHttp = enabled } }
-                ))
-                Picker("settings.interval", selection: Binding(
-                    get: { model.preferences.intervalSeconds },
-                    set: { interval in model.updatePreferences { $0.intervalSeconds = interval } }
-                )) {
+                Toggle("settings.probe-http", isOn: $model.probeHTTP)
+                Picker("settings.interval", selection: $model.pollingInterval) {
                     Text("settings.interval-adaptive").tag(nil as UInt32?)
                     ForEach(intervals, id: \.self) { seconds in
                         Text(Duration.seconds(Int64(seconds)).formatted(.units(allowed: [.seconds])))
@@ -70,10 +62,17 @@ struct PreferencesView: View {
         }
         .formStyle(.grouped)
         .frame(width: 490)
-        .onAppear(perform: loadFilters)
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            loginStatus = SMAppService.mainApp.status
+        .onAppear {
+            loadFilters()
+            refreshLoginItem()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshLoginItem()
+        }
+    }
+
+    private var loginRegistered: Bool {
+        loginStatus == .enabled || loginStatus == .requiresApproval
     }
 
     private var filtersChanged: Bool {
@@ -120,6 +119,11 @@ struct PreferencesView: View {
         } catch {
             loginError = service.status != .requiresApproval || !enabled
         }
-        loginStatus = service.status
+        refreshLoginItem()
+    }
+
+    private func refreshLoginItem() {
+        loginStatus = SMAppService.mainApp.status
+        openAtLogin = loginRegistered
     }
 }
