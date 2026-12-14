@@ -180,7 +180,7 @@ Goal: anyone can install Portero.
 - [ ] CLI install from the cask (`binary` stanza, already in the template): tick it with the tap item above, once `portero` is on the `PATH` after a clean install.
 - [x] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples. Already served from `raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json` (public repository) and used in the design and the manifest guide.
 - [x] Website on GitHub Pages: a static site in `site/` (no scripts or assets from other origins) deployed by `pages.yml`, which also serves the schema at `schema/v1/portero.schema.json`. Live at `https://ohurtadon.github.io/portero/` ([`SITE.md`](SITE.md)). Moving the `$schema` examples to the site's URL waits on the custom domain decision (D7).
-- [ ] README with screenshots, install instructions and a quick start.
+- [x] README install instructions and quick start. **Decided**: the README carries no screenshots.
 
 ### M5.3 optional PR · Rust crate publication
 
