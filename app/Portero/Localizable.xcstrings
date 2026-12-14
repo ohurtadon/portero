@@ -1,6 +1,195 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "manifest.approve" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Trust Manifest" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Confiar en el manifiesto" } }
+      }
+    },
+    "manifest.changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Approval needed again" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Se requiere aprobar de nuevo" } }
+      }
+    },
+    "manifest.copy-value" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar" } }
+      }
+    },
+    "manifest.current" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Current" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Actual" } }
+      }
+    },
+    "manifest.directory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Working directory" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Directorio de trabajo" } }
+      }
+    },
+    "manifest.environment-keys" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Environment keys" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Claves de entorno" } }
+      }
+    },
+    "manifest.error-location-format" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Line %1$llu, column %2$llu" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Línea %1$llu, columna %2$llu" } }
+      }
+    },
+    "manifest.hidden-change" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "A hidden argument or environment value changed." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambió un argumento oculto o un valor de entorno." } }
+      }
+    },
+    "manifest.hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hide" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ocultar" } }
+      }
+    },
+    "manifest.invalid" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Manifest unavailable or invalid" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Manifiesto no disponible o no válido" } }
+      }
+    },
+    "manifest.kind" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Kind" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Tipo" } }
+      }
+    },
+    "manifest.no-listener" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No matching listener" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin puerto en escucha asociado" } }
+      }
+    },
+    "manifest.panel-unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Panel contents unavailable" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Contenido del panel no disponible" } }
+      }
+    },
+    "manifest.previous" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Previously approved" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aprobado anteriormente" } }
+      }
+    },
+    "manifest.process" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Process" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Proceso" } }
+      }
+    },
+    "manifest.removed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Removed" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Eliminado" } }
+      }
+    },
+    "manifest.reveal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Reveal" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revelar" } }
+      }
+    },
+    "manifest.review-action" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Review Trust…" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisar confianza…" } }
+      }
+    },
+    "manifest.review-explanation" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Trust applies to the commands shown for this repository. Sensitive arguments and environment values are hidden." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La confianza se aplica a los comandos de este repositorio. Los argumentos sensibles y los valores de entorno están ocultos." } }
+      }
+    },
+    "manifest.review-stale" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The manifest changed. Open a new review before approving it." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El manifiesto cambió. Abre una nueva revisión antes de aprobarlo." } }
+      }
+    },
+    "manifest.review-title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Review Manifest Trust" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Revisar confianza del manifiesto" } }
+      }
+    },
+    "manifest.stack" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stack" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Grupo de servicios" } }
+      }
+    },
+    "manifest.start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Iniciar" } }
+      }
+    },
+    "manifest.stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Stop" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Detener" } }
+      }
+    },
+    "manifest.store-unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Trust storage is unavailable." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El almacenamiento de confianza no está disponible." } }
+      }
+    },
+    "manifest.trusted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Trusted manifest" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Manifiesto de confianza" } }
+      }
+    },
+    "manifest.untrusted" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Manifest awaiting approval" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Manifiesto pendiente de aprobación" } }
+      }
+    },
     "action.cancel" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } },

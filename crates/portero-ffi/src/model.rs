@@ -4,6 +4,8 @@ use std::net::IpAddr;
 use portero_core::{Category, DockerRuntime, Snapshot, SnapshotListener, docker_runtime};
 use portero_daemon::{DaemonState, Event};
 
+use crate::manifest_model::ManifestView;
+
 /// A read-only listener row. Service-supplied text is plain and untrusted.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PortRow {
@@ -64,6 +66,8 @@ pub struct MenuGroup {
     pub branch: Option<String>,
     /// Listeners in scan order.
     pub rows: Vec<PortRow>,
+    /// Manifest data and approval status when a manifest was discovered.
+    pub manifest: Option<ManifestView>,
 }
 
 /// Local Docker engine used by a group of published listeners.
@@ -200,6 +204,7 @@ impl From<&Snapshot> for MenuSnapshot {
                 name: group.project.name.clone(),
                 branch: group.project.branch.clone(),
                 rows: group.listeners.iter().map(PortRow::from).collect(),
+                manifest: None,
             })
             .collect();
         let development_count = snapshot
