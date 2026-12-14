@@ -14,8 +14,9 @@ The release is created as a **draft**. Nothing is public until the owner publish
 
 1. **Certificate.** In the Apple Developer account, create a *Developer ID Application* certificate, export it with its private key from Keychain Access as a `.p12`, and encode it: `base64 -i certificate.p12 | pbcopy`.
 2. **App Store Connect API key.** In App Store Connect, *Users and Access → Integrations → Team Keys*, create a key. Notarization needs no special role beyond access to notarization (the *Developer* role is enough). Download the `.p8` file once; note the key ID and the issuer ID. An API key is used instead of an Apple ID password, so no two-factor prompt can block CI.
-3. **GitHub environment.** In the repository, *Settings → Environments*, create `release`. Under *Deployment branches and tags*, allow `main` and the tag pattern `v*`, so a pull request branch cannot read the secrets.
-4. **Secrets**, added to that environment (not to the repository):
+3. **GitHub environment.** In the repository, *Settings → Environments*, create `release`. Under *Deployment branches and tags*, allow `main` and the tag pattern `v*`. Turn on *Required reviewers* and add the owner, so every run that reads the secrets, including a tag run, waits for an explicit approval.
+4. **Tag ruleset.** The environment allows any ref that matches `v*`, and the workflow that runs is the one in the tagged commit, so someone with write access could tag an unreviewed commit that edits `release.yml`. In *Settings → Rules → Rulesets*, add a ruleset for tags matching `v*` that restricts creation, update and deletion to the owner. The workflow also refuses a tag whose commit is not on `main`, but that check lives in the same file and only guards against mistakes.
+5. **Secrets**, added to that environment (not to the repository):
 
 | Secret | Value |
 |---|---|
@@ -29,9 +30,9 @@ The signing identity is read from the certificate, so there is no secret for it.
 
 ## Cutting a release
 
-1. In a pull request, set the workspace version in `Cargo.toml` (`[workspace.package] version`) to `X.Y.Z`. The tag must be `vX.Y.Z`; the workflow refuses a tag that disagrees with the crate version.
-2. Before tagging, run the workflow by hand: *Actions → Release → Run workflow* on `main`. It signs and notarizes exactly as a release does and attaches the DMG to the run as an artifact (kept 7 days), but creates no release. This is also how to check new secrets.
-3. Merge, then tag the merge commit and push the tag:
+1. In a pull request, set the workspace version in `Cargo.toml` (`[workspace.package] version`) to `X.Y.Z` and merge it. The tag must be `vX.Y.Z`; the workflow refuses a tag that disagrees with the crate version or whose commit is not on `main`.
+2. Before tagging, run the workflow by hand on `main`: *Actions → Release → Run workflow*. It signs and notarizes exactly as a release does and attaches the DMG to the run as an artifact (kept 7 days), but creates no release. This is also how to check new secrets.
+3. Tag the merge commit and push the tag:
 
 ```bash
 git switch main && git pull --ff-only
@@ -59,7 +60,7 @@ Without any variable the script produces an ad-hoc signed DMG that works on the 
 scripts/package-release.sh 0.0.0 /tmp/portero-dist
 ```
 
-To sign and notarize locally, export `PORTERO_SIGN_IDENTITY` (for example `Developer ID Application: Your Name (TEAMID)`) and `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`. The script reads them from the environment only and never prints them.
+To sign and notarize locally, export `PORTERO_SIGN_IDENTITY` (for example `Developer ID Application: Your Name (TEAMID)`) and `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`. The script reads them from the environment only. It prints the identity's name, which is public in every signature, and never the key, its ID or the issuer.
 
 ## If notarization fails
 

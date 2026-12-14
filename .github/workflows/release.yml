@@ -30,6 +30,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      # Defence in depth against a tag on an unreviewed commit. It cannot stop someone who also edits this file in
+      # that commit: the real protection is the tag ruleset and the environment rules in docs/RELEASING.md.
+      - name: Check the tagged commit is on main
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tag $GITHUB_REF_NAME points to a commit that is not on main." >&2
+            exit 1
+          fi
 
       - name: Resolve the version
         id: version
@@ -58,7 +71,6 @@ jobs:
           NOTARY_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
-          REF_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
           # A release must never go out unsigned: fail on every ref type, since a manual run is the dry run.
@@ -87,13 +99,13 @@ jobs:
           fi
           key_path="$RUNNER_TEMP/notary-key.p8"
           (umask 077 && printf '%s' "$NOTARY_KEY_P8" > "$key_path")
+          # Only paths and the public identity name go out as outputs. The key id and the issuer are passed to
+          # the one step that needs them, and none of this reaches the build steps through GITHUB_ENV.
           {
-            echo "PORTERO_KEYCHAIN=$keychain"
-            echo "PORTERO_SIGN_IDENTITY=$identity"
-            echo "NOTARY_KEY_PATH=$key_path"
-            echo "NOTARY_KEY_ID=$NOTARY_KEY_ID"
-            echo "NOTARY_ISSUER=$NOTARY_ISSUER"
-          } >> "$GITHUB_ENV"
+            echo "keychain=$keychain"
+            echo "identity=$identity"
+            echo "key_path=$key_path"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -103,6 +115,11 @@ jobs:
       - name: Package, sign and notarize
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          PORTERO_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          PORTERO_SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          NOTARY_KEY_PATH: ${{ steps.signing.outputs.key_path }}
+          NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
         run: scripts/package-release.sh "$VERSION" dist
 
       - name: Upload the DMG as a workflow artifact
@@ -128,6 +145,9 @@ jobs:
 
       - name: Remove the signing material
         if: always()
+        env:
+          PORTERO_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          NOTARY_KEY_PATH: ${{ steps.signing.outputs.key_path }}
         run: |
           rm -f "${NOTARY_KEY_PATH:-}"
           if [ -n "${PORTERO_KEYCHAIN:-}" ]; then security delete-keychain "$PORTERO_KEYCHAIN" || true; fi

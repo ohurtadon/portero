@@ -75,18 +75,38 @@ sign() {
 
 # Submit a file to Apple's notary service, wait for the verdict and fail with Apple's log unless it is Accepted.
 notarize() {
-  local file="$1" result status id
+  local file="$1" result status id rc
   result="$WORK/notary-result.plist"
-  # The verdict is read from the plist: `--wait` also exits 0 when Apple rejects the submission.
+  # The verdict is read from the plist, whatever the exit code: some Xcode versions exit 0 when Apple rejects the
+  # submission and others do not, and a rejection must always reach Apple's log below.
+  set +e
   xcrun notarytool submit "$file" --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" \
     --issuer "$NOTARY_ISSUER" --wait --output-format plist >"$result"
-  status="$(/usr/bin/plutil -extract status raw -o - "$result")"
-  id="$(/usr/bin/plutil -extract id raw -o - "$result")"
+  rc=$?
+  set -e
+  status="$(/usr/bin/plutil -extract status raw -o - "$result" 2>/dev/null || true)"
+  id="$(/usr/bin/plutil -extract id raw -o - "$result" 2>/dev/null || true)"
   if [ "$status" != "Accepted" ]; then
-    echo "Notarization of $(basename "$file") ended as '$status'. Apple's log:" >&2
-    xcrun notarytool log "$id" --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" >&2 || true
+    echo "Notarization of $(basename "$file") ended as '${status:-unknown}' (notarytool exit code $rc)." >&2
+    if [ -n "$id" ]; then
+      echo "Apple's log:" >&2
+      xcrun notarytool log "$id" --key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER" >&2 || true
+    fi
     exit 1
   fi
+}
+
+# Staple a notarization ticket. Right after an "Accepted" verdict the ticket may not have reached Apple's CDN yet
+# ("Record not found"), so retry instead of throwing away a notarization that took minutes.
+staple() {
+  local attempt
+  for attempt in 1 2 3 4 5 6; do
+    if xcrun stapler staple "$1"; then return 0; fi
+    echo "Stapling failed (attempt $attempt of 6); retrying in 20 s." >&2
+    sleep 20
+  done
+  echo "Could not staple $1." >&2
+  exit 1
 }
 
 echo "==> Rust library (release, universal)"
@@ -142,7 +162,7 @@ if [ "$NOTARIZE" -eq 1 ]; then
   echo "==> Notarizing the app"
   ditto -c -k --keepParent "$APP" "$WORK/$APP_NAME.zip"
   notarize "$WORK/$APP_NAME.zip"
-  xcrun stapler staple "$APP"
+  staple "$APP"
 fi
 
 echo "==> DMG"
@@ -157,7 +177,7 @@ sign "$OUT/$DMG_NAME"
 if [ "$NOTARIZE" -eq 1 ]; then
   echo "==> Notarizing the DMG"
   notarize "$OUT/$DMG_NAME"
-  xcrun stapler staple "$OUT/$DMG_NAME"
+  staple "$OUT/$DMG_NAME"
   echo "==> Gatekeeper check"
   xcrun stapler validate "$OUT/$DMG_NAME"
   spctl --assess --type open --context context:primary-signature --verbose=2 "$OUT/$DMG_NAME"
