@@ -440,6 +440,12 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "El comando portero apunta a otra copia de Portero." } }
       }
     },
+    "settings.cli-temporary-location" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move Portero to the Applications folder to install the portero command." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mueve Portero a la carpeta Aplicaciones para instalar el comando portero." } }
+      }
+    },
     "settings.cli-unavailable" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "The portero command is included in the released app. This build does not contain it." } },

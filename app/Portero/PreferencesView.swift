@@ -65,7 +65,7 @@ struct PreferencesView: View {
                     Button("settings.cli-update") { changeCommandLine(install: true) }
                 case .installed:
                     Button("settings.cli-remove") { changeCommandLine(install: false) }
-                case .unavailable, .occupied:
+                case .unavailable, .temporaryLocation, .occupied:
                     EmptyView()
                 }
             }
@@ -108,11 +108,14 @@ struct PreferencesView: View {
             refreshLoginItem()
             commandLineStatus = CommandLineTool.standard.status
         }
+        // The user may have run the shown command in Terminal; once the link changes the message is stale.
+        .onChange(of: commandLineStatus) { commandLineProblem = nil }
     }
 
     private var commandLineMessage: LocalizedStringKey {
         switch commandLineStatus {
         case .unavailable: "settings.cli-unavailable"
+        case .temporaryLocation: "settings.cli-temporary-location"
         case .notInstalled: "settings.cli-not-installed"
         case .installed: "settings.cli-installed"
         case .staleLink: "settings.cli-stale"

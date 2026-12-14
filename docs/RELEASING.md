@@ -6,7 +6,7 @@ How a version becomes a signed, notarized DMG on GitHub. The pipeline is [`relea
 
 - `Portero-<version>.dmg`: the universal (arm64 and x86_64) app, signed with a Developer ID Application certificate, notarized and stapled, next to an `Applications` link.
 - `SHA256SUMS`: the checksum of the DMG.
-- Inside the app, `Contents/Helpers/portero`: the universal CLI, signed with the app. Settings will link it into the `PATH` (plan, M5.2).
+- Inside the app, `Contents/Helpers/portero`: the universal CLI, signed with the app. Settings links it into `/usr/local/bin`; the Homebrew cask will do the same (plan, M5.2).
 
 The release is created as a **draft**. Nothing is public until the owner publishes it.
 

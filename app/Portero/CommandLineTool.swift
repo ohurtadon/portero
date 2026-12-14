@@ -7,6 +7,8 @@ struct CommandLineTool {
     enum Status: Equatable {
         /// This build does not contain the command (development builds).
         case unavailable
+        /// The app runs from a disk image or a translocated path, so a link to it would dangle.
+        case temporaryLocation
         case notInstalled
         /// The link points at this app's helper.
         case installed
@@ -46,6 +48,7 @@ struct CommandLineTool {
 
     var status: Status {
         guard fileManager.isExecutableFile(atPath: helper.path) else { return .unavailable }
+        guard !Self.isTemporaryLocation(helper.path) else { return .temporaryLocation }
         // `attributesOfItem` does not follow symbolic links, so a dangling link still shows up.
         guard let attributes = try? fileManager.attributesOfItem(atPath: link.path) else {
             return .notInstalled
@@ -61,7 +64,7 @@ struct CommandLineTool {
 
     func install() throws {
         switch status {
-        case .unavailable: throw InstallError.unavailable
+        case .unavailable, .temporaryLocation: throw InstallError.unavailable
         case .occupied: throw InstallError.occupied
         case .installed: return
         case .staleLink: try remove()
@@ -88,7 +91,13 @@ struct CommandLineTool {
     /// The command to run in Terminal when the app cannot write to the link's directory.
     var manualCommand: String {
         let directory = Self.shellQuoted(link.deletingLastPathComponent().path)
-        return "sudo mkdir -p \(directory) && sudo ln -sf \(Self.shellQuoted(helper.path)) \(Self.shellQuoted(link.path))"
+        // `-f` only when replacing Portero's own stale link; a new link must never overwrite a file.
+        let flags = status == .staleLink ? "-sf" : "-s"
+        return "sudo mkdir -p \(directory) && sudo ln \(flags) \(Self.shellQuoted(helper.path)) \(Self.shellQuoted(link.path))"
+    }
+
+    private static func isTemporaryLocation(_ path: String) -> Bool {
+        path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/")
     }
 
     /// The command to run in Terminal when the app cannot remove the link.
