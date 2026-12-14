@@ -82,3 +82,6 @@ jobs:
           persist-credentials: false
       - run: node --version
       - run: node --test .claude/hooks/*.test.mjs
+      # The Homebrew cask is generated from a template at release time; this keeps the template and the generator
+      # in step with the packaging script. Ruby comes preinstalled on the runner.
+      - run: scripts/make-cask.sh --check

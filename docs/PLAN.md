@@ -172,11 +172,12 @@ Goal: anyone can install Portero.
 
 ### M5.2 PR · Installation and quick start
 
-- [ ] Homebrew cask (own tap first).
+- [x] Homebrew cask template and generator in this repository (`packaging/homebrew/portero.rb.in`, `scripts/make-cask.sh`): `release.yml` attaches the cask of each release as `portero.rb`, and CI and `scripts/verify.sh cask` keep the template in step with the packaging script. The tap is a separate repository (decision D8).
+- [ ] Tap repository `ohurtadon/homebrew-tap` created and the cask of the first release published in it, then checked on a clean Mac: `brew install --cask ohurtadon/tap/portero`, including whether Homebrew 7 asks to trust the tap (`brew trust`), which the install instructions would then have to mention. Needs the first release; steps in [`RELEASING.md`](RELEASING.md).
 - [x] CLI install from the app's Settings: a symlink to `/usr/local/bin/portero` that Settings creates, updates (app moved) and removes, never touching a file or a link that is not Portero's. When the directory is not writable it shows the `sudo` command instead of asking for privileges.
-- [ ] CLI install from the cask (`binary` stanza), with the cask above.
+- [ ] CLI install from the cask (`binary` stanza, already in the template): tick it with the tap item above, once `portero` is on the `PATH` after a clean install.
 - [x] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples. Already served from `raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json` (public repository) and used in the design and the manifest guide.
-- [ ] Website on GitHub Pages: a static site in `site/` (no scripts or assets from other origins) deployed by `pages.yml`, which also serves the schema at `schema/v1/portero.schema.json`. Written ([`SITE.md`](SITE.md)); tick this once Pages is enabled in the repository settings and the first deployment is live. Moving the `$schema` examples to the site's URL waits on the custom domain decision (D7).
+- [x] Website on GitHub Pages: a static site in `site/` (no scripts or assets from other origins) deployed by `pages.yml`, which also serves the schema at `schema/v1/portero.schema.json`. Live at `https://ohurtadon.github.io/portero/` ([`SITE.md`](SITE.md)). Moving the `$schema` examples to the site's URL waits on the custom domain decision (D7).
 - [ ] README with screenshots, install instructions and a quick start.
 
 ### M5.3 optional PR · Rust crate publication
