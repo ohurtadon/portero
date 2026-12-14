@@ -1,5 +1,7 @@
 //! Live state: the polling loop, events, annotations, trust, launched services and the Unix socket.
 
+#[cfg(unix)]
+mod docker;
 mod events;
 mod polling;
 mod stop;

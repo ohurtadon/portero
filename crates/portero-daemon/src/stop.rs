@@ -35,7 +35,7 @@ pub fn stop_listener(port: u16, target: ProcessId) -> Result<(), StopError> {
 mod unix {
     use std::time::Duration;
 
-    use portero_core::{PortSource, ProcessId, SystemPortSource};
+    use portero_core::{PortSource, ProcessId, Scan, SystemPortSource, docker_runtime};
     use sysinfo::{
         Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, Signal, System, UpdateKind,
         get_current_pid,
@@ -53,6 +53,14 @@ mod unix {
         let scan = SystemPortSource::new()
             .and_then(|mut source| source.scan())
             .map_err(|_| StopError::Unavailable)?;
+        check_listener(&scan, port, target)?;
+        terminate(
+            |signal| send_checked(caller, target, signal),
+            std::thread::sleep,
+        )
+    }
+
+    fn check_listener(scan: &Scan, port: u16, target: ProcessId) -> Result<(), StopError> {
         if !scan
             .listeners
             .iter()
@@ -60,10 +68,11 @@ mod unix {
         {
             return Err(StopError::Stale);
         }
-        terminate(
-            |signal| send_checked(caller, target, signal),
-            std::thread::sleep,
-        )
+        let process = scan.process(target).ok_or(StopError::Stale)?;
+        if docker_runtime(&process.name, process.executable.as_deref()).is_some() {
+            return Err(StopError::Denied);
+        }
+        Ok(())
     }
 
     fn terminate(
@@ -84,7 +93,9 @@ mod unix {
         system.refresh_processes_specifics(
             ProcessesToUpdate::Some(&[caller, pid]),
             true,
-            ProcessRefreshKind::nothing().with_user(UpdateKind::Always),
+            ProcessRefreshKind::nothing()
+                .with_user(UpdateKind::Always)
+                .with_exe(UpdateKind::Always),
         );
         let Some(process) = system.process(pid) else {
             return Ok(false);
@@ -104,6 +115,7 @@ mod unix {
         if **owner == 0
             || process.user_id() != Some(owner)
             || process.effective_user_id() != Some(owner)
+            || docker_runtime(process.name().to_str().unwrap_or_default(), process.exe()).is_some()
         {
             return Err(StopError::Denied);
         }
@@ -116,6 +128,7 @@ mod unix {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use portero_core::{CommandLine, Listener, ProcessInfo, Protocol};
         use std::cell::RefCell;
 
         #[test]
@@ -173,6 +186,28 @@ mod unix {
                     Err(StopError::Denied)
                 );
             }
+        }
+
+        #[test]
+        fn denies_stopping_a_shared_docker_forwarder() {
+            let target = ProcessId { pid: 42, start: 1 };
+            let scan = Scan {
+                listeners: vec![Listener {
+                    port: 3000,
+                    protocol: Protocol::Tcp,
+                    addresses: vec![],
+                    process: target,
+                }],
+                processes: vec![ProcessInfo {
+                    id: target,
+                    name: "com.docker.backend".into(),
+                    executable: None,
+                    command_line: CommandLine::default(),
+                    cwd: None,
+                    uid: Some(501),
+                }],
+            };
+            assert_eq!(check_listener(&scan, 3000, target), Err(StopError::Denied));
         }
     }
 }

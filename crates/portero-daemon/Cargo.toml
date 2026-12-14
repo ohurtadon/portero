@@ -11,10 +11,11 @@ portero-core = { path = "../portero-core" }
 tokio.workspace = true
 
 [target.'cfg(unix)'.dependencies]
+bollard.workspace = true
 sysinfo.workspace = true
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["test-util"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
 
 [lints]
 workspace = true

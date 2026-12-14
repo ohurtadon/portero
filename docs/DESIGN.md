@@ -51,7 +51,7 @@ Portero                                   12 ports   ⚙︎
 ▸ System (5)
 ```
 
-- **Grouped by project**: the manifest's name or, without one, the git repository's root folder name. "No project" for processes outside any repository; "System" (collapsed) for macOS's own listeners (AirPlay on 5000/7000, `rapportd`, `ControlCenter`…).
+- **Grouped by project**: the manifest's name or, without one, the git repository's root folder name. Containers outside a repository are grouped by Docker engine and Compose project. "No project" holds the other ungrouped processes and "System" (collapsed) holds macOS's own listeners (AirPlay on 5000/7000, `rapportd`, `ControlCenter`…).
 - **Per row**: status, name, port, and actions: open in the browser, copy URL, view log, reveal the folder in Finder, open a terminal there, stop; and start, for manifest services that are not running.
 - **Stop** a process owned by the current user (with a confirmation if it is not a manifest service). The confirmation identifies the port and PID and explains the forced stop.
 - **Project panels** (test accounts, links…) are collapsible and show where they come from: "from manifest" or "from Claude Code".
@@ -122,7 +122,9 @@ Walk up from the process working directory to the nearest ancestor with a `.git`
 
 ### Docker
 
-If the port is held by Docker Desktop (`com.docker.backend`, `vpnkit`…) or OrbStack, Portero queries the Docker API (the `bollard` crate, user socket) and matches published ports to containers: container name, image and compose project (`com.docker.compose.project`, or the compose working directory, to group it with the repository). So "5432" becomes `my-app-postgres-1`.
+When a port scan sees a known Docker Desktop (`com.docker.backend`, `vpnkit`) or OrbStack forwarder, the app's daemon uses `bollard` to list running containers through that engine's per-user Unix socket. The request is read-only and has a one-second deadline. The snapshot matches published TCP ports by engine, host port and overlapping address. Multiple bindings of the same container can match one listener. If multiple containers match, the engine is unavailable or the address is unknown, the app shows the original host listener. Container rows show a name such as `my-app-postgres-1` and an image reference.
+
+`com.docker.compose.project.working_dir` is a grouping hint for containers with a `com.docker.compose.project` label. If it resolves to an existing local directory inside a Git repository, the app uses that repository and branch. Otherwise container rows are grouped by engine and Compose project, with a group for standalone containers on each engine. This label is display metadata and grants no trust or process actions.
 
 ### HTTP probing
 
@@ -282,6 +284,7 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 - Stopping: `SIGTERM` to the group and, after 5 s, `SIGKILL`.
 - Quitting Portero does **not** stop services: when it comes back, it recognizes them by port.
 - Stopping a listener Portero did not launch requires confirmation in the interface. A fresh scan checks that the selected `(pid, start)` still owns the listening port before `SIGTERM`. Before each signal, Portero checks the process's identity and user again. After five seconds it sends `SIGKILL` only if the same process still belongs to the current user. This action targets one process and leaves its process group alone. It is available only in the app.
+- Shared Docker forwarders can hold ports for multiple containers. The listener stop operation rejects them, including when their engine metadata is unavailable. Container lifecycle actions arrive with trusted services in M3.
 - `stack`: `start` runs until it exits; the status is derived from its components (all up → running, some → partial).
 
 ## 8. Privacy and security
@@ -326,7 +329,7 @@ Each phase closes with its tests green and something usable.
 
 ## 11. Testing
 
-- **Core**: detection sits behind a trait (`PortSource`) with fixtures; classification, grouping by repository and reading `.git/HEAD` with temporary folders.
+- **Core**: detection sits behind a trait (`PortSource`) with fixtures; classification, grouping by repository and reading `.git/HEAD` with temporary folders. Docker fixtures exercise published address matching, ambiguous bindings and Compose grouping.
 - **Manifest**: valid and invalid cases against the schema; the hash changes with commands and not with names; a `cwd` escaping the repository is rejected.
 - **Daemon (integration)**: start an HTTP server on a free port → it shows up with its title; annotate it → visible; kill it → annotation dropped; a reused PID does not inherit the annotation; TTL expires.
 - **Security**: a socket connection from another user is rejected (simulated peer); MCP exposes neither trust nor `secret` values.

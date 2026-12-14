@@ -25,6 +25,7 @@ fn listener(port: u16, pid: u32, start: u64) -> SnapshotListener {
         process: None,
         category: Category::Development,
         http: None,
+        container: None,
     }
 }
 

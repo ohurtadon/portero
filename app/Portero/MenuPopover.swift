@@ -57,7 +57,8 @@ struct MenuPopover: View {
     @ViewBuilder
     private var content: some View {
         if let snapshot = state.snapshot {
-            if snapshot.projects.isEmpty && snapshot.noProject.isEmpty && snapshot.system.isEmpty {
+            if snapshot.projects.isEmpty && snapshot.dockerGroups.isEmpty
+                && snapshot.noProject.isEmpty && snapshot.system.isEmpty {
                 message("empty.ports", symbol: "network")
             } else {
                 ScrollView {
@@ -77,6 +78,24 @@ struct MenuPopover: View {
                                 rows(group.rows)
                             }
                             .help(Text(verbatim: group.root))
+                        }
+                        ForEach(snapshot.dockerGroups, id: \.id) { group in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    let runtime: LocalizedStringKey = group.runtime == .desktop
+                                        ? "group.docker-desktop" : "group.orbstack"
+                                    if let project = group.composeProject {
+                                        Text(verbatim: project)
+                                            .font(.subheadline.weight(.semibold))
+                                        Text(runtime)
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        Text(runtime).font(.subheadline.weight(.semibold))
+                                    }
+                                }
+                                rows(group.rows)
+                            }
                         }
                         if !snapshot.noProject.isEmpty {
                             VStack(alignment: .leading, spacing: 6) {
@@ -170,10 +189,16 @@ private struct ListenerRow: View {
                 .font(.system(.callout, design: .monospaced).weight(.medium))
                 .frame(width: 54, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                if let name = row.processName {
+                if let name = row.container?.name ?? row.processName {
                     Text(verbatim: name)
                 } else {
                     Text("row.unknown-process")
+                }
+                if let image = row.container?.image {
+                    Text(verbatim: image)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .help(Text(verbatim: image))
                 }
                 if let title = row.httpTitle {
                     Text(verbatim: title)

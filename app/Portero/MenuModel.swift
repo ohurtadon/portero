@@ -150,7 +150,7 @@ final class MenuModel {
 
     func canStop(_ row: PortRow) -> Bool {
         let pid = row.processId.pid
-        return row.ownerUid == getuid() && getuid() != 0 && row.processId.start > 0
+        return !row.dockerForwarder && row.ownerUid == getuid() && getuid() != 0 && row.processId.start > 0
             && pid > 1 && pid != UInt32(getpid()) && !stopping.contains(pid)
     }
 
