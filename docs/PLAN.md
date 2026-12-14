@@ -185,6 +185,6 @@ Goal: anyone can install Portero.
 ### M5.3 optional PR · Rust crate publication
 
 - [x] Prepare `portero-core` and `portero-manifest` for crates.io: package metadata and a README each, and `publish = false` on the other crates so they cannot be published by mistake. `cargo publish --dry-run` passes for both.
-- [ ] Publish them (reserve the names). It cannot be undone, only yanked, and it needs the owner's go-ahead and a real version number (they are at `0.0.0`). This block is independent of Homebrew and the app release.
+- [ ] Publish them (reserve the names). It cannot be undone, only yanked, and it needs the owner's go-ahead and a decision on the version to publish (they follow the workspace version, `0.1.0`). This block is independent of Homebrew and the app release.
 
 **Done when**: a clean Mac installs Portero from Homebrew, it opens without Gatekeeper warnings, and the quick start works as written.

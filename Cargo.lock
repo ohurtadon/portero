@@ -1224,7 +1224,7 @@ dependencies = [
 
 [[package]]
 name = "portero-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "portero-core",
  "portero-daemon",
@@ -1237,7 +1237,7 @@ dependencies = [
 
 [[package]]
 name = "portero-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "listeners",
  "scraper",
@@ -1251,7 +1251,7 @@ dependencies = [
 
 [[package]]
 name = "portero-daemon"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "bollard",
  "portero-core",
@@ -1267,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "portero-ffi"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aho-corasick",
  "cap-std",
@@ -1287,7 +1287,7 @@ dependencies = [
 
 [[package]]
 name = "portero-manifest"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "schemars",
  "serde",
