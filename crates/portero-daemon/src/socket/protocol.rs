@@ -12,7 +12,7 @@ use portero_core::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::Event;
+use crate::{Annotation, AnnotationBlock, Event, Tone};
 
 /// Version of the socket protocol and of the JSON documents it carries.
 pub const PROTOCOL_VERSION: u8 = 1;
@@ -39,6 +39,12 @@ pub mod method {
     pub const SERVICE_RESTART: &str = "service_restart";
     /// Last lines of a launched service's log.
     pub const SERVICE_LOGS: &str = "service_logs";
+    /// Whether a port is free, and a free port to use.
+    pub const PORT_FREE: &str = "port_free";
+    /// Create or replace the caller's annotation on a port.
+    pub const PORT_ANNOTATE: &str = "port_annotate";
+    /// Remove the caller's annotation from a port.
+    pub const PORT_CLEAR_ANNOTATION: &str = "port_clear_annotation";
     /// Receive listener events as `event` notifications.
     pub const SUBSCRIBE: &str = "subscribe";
     /// Notification name for listener events.
@@ -162,6 +168,15 @@ pub enum ErrorReason {
     LogsUnavailable,
     /// Too many connections; try again later.
     Overloaded,
+    /// Several processes listen on the port.
+    Ambiguous,
+    /// The process already has the most annotations allowed.
+    LimitExceeded,
+    /// More than 10 writes per second on this connection.
+    RateLimited,
+    /// A reason this client does not know yet.
+    #[serde(other)]
+    Unknown,
 }
 
 impl ErrorReason {
@@ -177,6 +192,10 @@ impl ErrorReason {
             Self::Failed => "service command failed",
             Self::LogsUnavailable => "logs are unavailable",
             Self::Overloaded => "too many connections",
+            Self::Ambiguous => "several processes listen on this port",
+            Self::LimitExceeded => "the process has too many annotations",
+            Self::RateLimited => "too many writes; wait a second",
+            Self::Unknown => "unknown error",
         }
     }
 }
@@ -234,6 +253,9 @@ pub struct PortsListParams {
     /// Include system listeners.
     #[serde(default)]
     pub include_system: bool,
+    /// Only this project, by repository root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
 }
 
 /// `port_info` parameters.
@@ -275,6 +297,84 @@ pub struct ServiceLogsParams {
     pub lines: Option<usize>,
 }
 
+/// `port_free` parameters. Without a port, only a suggestion is returned.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortFreeParams {
+    /// Port to check; also the first candidate for the suggestion.
+    #[serde(default)]
+    pub port: Option<u16>,
+    /// First port of the search range (default 3000).
+    #[serde(default)]
+    pub range_start: Option<u16>,
+    /// Last port of the search range (default 9999).
+    #[serde(default)]
+    pub range_end: Option<u16>,
+}
+
+/// `port_free` result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PortFree {
+    /// [`PROTOCOL_VERSION`].
+    pub version: u8,
+    /// The checked port, when one was given.
+    pub port: Option<u16>,
+    /// Whether the checked port is free.
+    pub free: Option<bool>,
+    /// A free port in the range, if any.
+    pub suggestion: Option<u16>,
+}
+
+/// `port_annotate` parameters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortAnnotateParams {
+    /// Client name shown in the app, such as "Claude Code".
+    pub origin: String,
+    /// Annotated port.
+    pub port: u16,
+    /// Title.
+    pub title: String,
+    /// Typed blocks (design, section 5.3).
+    #[serde(default = "empty_blocks")]
+    pub blocks: Value,
+    /// Optional lifetime, at most 86,400 seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ttl_seconds: Option<u64>,
+}
+
+fn empty_blocks() -> Value {
+    Value::Array(Vec::new())
+}
+
+/// `port_clear_annotation` parameters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortClearParams {
+    /// Client name used when annotating.
+    pub origin: String,
+    /// Annotated port.
+    pub port: u16,
+}
+
+/// `port_clear_annotation` result.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Cleared {
+    /// Whether an annotation was removed.
+    pub cleared: bool,
+}
+
+/// A port that a trusted or untrusted manifest declares for one of its services.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeclaredPort {
+    /// Canonical repository root.
+    pub root: String,
+    /// Service ID.
+    pub service: String,
+    /// Declared port.
+    pub port: u16,
+}
+
 /// `ports_list` result and the `portero ls --json` document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Listing {
@@ -289,6 +389,47 @@ pub struct Listing {
 }
 
 impl Listing {
+    /// Attaches live annotations to the listeners they are bound to.
+    pub fn attach(&mut self, annotations: &[Annotation]) {
+        for row in self.rows_mut() {
+            row.attach(annotations);
+        }
+    }
+
+    /// Names the manifest service that declares each project listener's port.
+    pub fn name_services(&mut self, declared: &[DeclaredPort]) {
+        for group in &mut self.projects {
+            let root = canonical(&group.root);
+            for row in &mut group.listeners {
+                row.service = declared
+                    .iter()
+                    .find(|port| {
+                        port.port == row.port
+                            && (port.root == group.root || Some(&port.root) == root.as_ref())
+                    })
+                    .map(|port| port.service.clone());
+            }
+        }
+    }
+
+    /// Keeps only the project with this root.
+    pub fn only_project(&mut self, root: &str) {
+        let wanted = canonical(root);
+        self.projects.retain(|group| {
+            group.root == root || (wanted.is_some() && canonical(&group.root) == wanted)
+        });
+        self.no_project.clear();
+        self.system.clear();
+    }
+
+    fn rows_mut(&mut self) -> impl Iterator<Item = &mut ListenerRow> {
+        self.projects
+            .iter_mut()
+            .flat_map(|group| &mut group.listeners)
+            .chain(&mut self.no_project)
+            .chain(&mut self.system)
+    }
+
     /// Builds the listing document from a snapshot.
     #[must_use]
     pub fn new(snapshot: &Snapshot, include_system: bool) -> Self {
@@ -346,6 +487,24 @@ pub struct ListenerRow {
     pub category: Category,
     /// HTTP probe result. Title and favicon are untrusted page content.
     pub http: Option<HttpRow>,
+    /// Manifest service that declares this port, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
+    /// Live annotations from agents. Their content is untrusted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub annotations: Vec<AnnotationRow>,
+}
+
+impl ListenerRow {
+    fn attach(&mut self, annotations: &[Annotation]) {
+        self.annotations = annotations
+            .iter()
+            .filter(|annotation| {
+                annotation.port == self.port && annotation.process == self.process_id
+            })
+            .map(AnnotationRow::from)
+            .collect();
+    }
 }
 
 impl From<&SnapshotListener> for ListenerRow {
@@ -358,6 +517,120 @@ impl From<&SnapshotListener> for ListenerRow {
             process_name: entry.process.as_ref().map(|process| process.name.clone()),
             category: entry.category,
             http: entry.http.as_ref().map(HttpRow::from),
+            service: None,
+            annotations: Vec::new(),
+        }
+    }
+}
+
+/// An annotation as clients see it: secret values are never included.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnnotationRow {
+    /// Self-declared client name.
+    pub origin: String,
+    /// Title.
+    pub title: String,
+    /// Typed blocks with secrets withheld.
+    pub blocks: Vec<BlockRow>,
+    /// Unix time in seconds when the annotation expires.
+    pub expires_at: Option<u64>,
+    /// Always `true`: written by a client, not by Portero.
+    pub untrusted: bool,
+}
+
+impl From<&Annotation> for AnnotationRow {
+    fn from(annotation: &Annotation) -> Self {
+        Self {
+            origin: annotation.origin.clone(),
+            title: annotation.title.clone(),
+            blocks: annotation.blocks.iter().map(BlockRow::from).collect(),
+            expires_at: annotation.expires_at,
+            untrusted: true,
+        }
+    }
+}
+
+/// A typed block. Secret values and secret table cells are withheld (`null`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum BlockRow {
+    /// Plain text.
+    Text {
+        /// Text.
+        text: String,
+    },
+    /// Key-value pairs.
+    Kv {
+        /// Pairs.
+        items: Vec<[String; 2]>,
+    },
+    /// A table; cells of secret columns are `null`.
+    Table {
+        /// Headings.
+        columns: Vec<String>,
+        /// Cells.
+        rows: Vec<Vec<Option<String>>>,
+        /// Headings whose cells are withheld.
+        secret_columns: Vec<String>,
+    },
+    /// A link.
+    Link {
+        /// Label.
+        label: String,
+        /// Target.
+        url: String,
+    },
+    /// A badge.
+    Badge {
+        /// Text.
+        text: String,
+        /// Tone.
+        tone: Tone,
+    },
+    /// A secret; only the user can reveal it, in the app.
+    Secret {
+        /// Label.
+        label: String,
+    },
+}
+
+impl From<&AnnotationBlock> for BlockRow {
+    fn from(block: &AnnotationBlock) -> Self {
+        match block {
+            AnnotationBlock::Text(text) => Self::Text { text: text.clone() },
+            AnnotationBlock::Kv(items) => Self::Kv {
+                items: items.clone(),
+            },
+            AnnotationBlock::Table {
+                columns,
+                rows,
+                secret_columns,
+            } => Self::Table {
+                columns: columns.clone(),
+                rows: rows
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .zip(columns)
+                            .map(|(cell, column)| {
+                                (!secret_columns.contains(column)).then(|| cell.clone())
+                            })
+                            .collect()
+                    })
+                    .collect(),
+                secret_columns: secret_columns.clone(),
+            },
+            AnnotationBlock::Link { label, url } => Self::Link {
+                label: label.clone(),
+                url: url.clone(),
+            },
+            AnnotationBlock::Badge { text, tone } => Self::Badge {
+                text: text.clone(),
+                tone: *tone,
+            },
+            AnnotationBlock::Secret { label, .. } => Self::Secret {
+                label: label.clone(),
+            },
         }
     }
 }
@@ -371,6 +644,9 @@ pub struct HttpRow {
     pub title: Option<String>,
     /// Untrusted same-origin favicon URL.
     pub favicon_url: Option<String>,
+    /// Always `true`: the title and favicon come from the page.
+    #[serde(default)]
+    pub untrusted: bool,
 }
 
 impl From<&HttpProbeResult> for HttpRow {
@@ -379,6 +655,7 @@ impl From<&HttpProbeResult> for HttpRow {
             status: http.status,
             title: http.title.clone(),
             favicon_url: http.favicon_url.clone(),
+            untrusted: true,
         }
     }
 }
@@ -395,6 +672,13 @@ pub struct PortInfo {
 }
 
 impl PortInfo {
+    /// Attaches live annotations to the listeners they are bound to.
+    pub fn attach(&mut self, annotations: &[Annotation]) {
+        for listener in &mut self.listeners {
+            listener.row.attach(annotations);
+        }
+    }
+
     /// Collects every listener on `port`, system ones included.
     #[must_use]
     pub fn new(snapshot: &Snapshot, port: u16) -> Self {
@@ -618,6 +902,13 @@ impl From<&Event> for EventNotice {
             previous,
         }
     }
+}
+
+fn canonical(root: &str) -> Option<String> {
+    Path::new(root)
+        .canonicalize()
+        .ok()
+        .and_then(|path| path.into_os_string().into_string().ok())
 }
 
 fn path_text(path: &Path) -> String {

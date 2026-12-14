@@ -22,6 +22,7 @@ use portero_core::{
 use portero_daemon::DaemonState;
 use portero_daemon::socket::protocol::{ErrorReason, ServiceList};
 use portero_daemon::socket::{ServiceVerb, Services, SocketServer, SocketSources};
+use serde_json::json;
 use tokio::sync::{broadcast, watch};
 
 const CHILD_FLAG: &str = "PORTERO_CLI_TEST_HTTP_SERVER";
@@ -189,11 +190,248 @@ fn serve_fixture(socket: &Path) -> (tokio::runtime::Runtime, SocketServer, Arc<F
             state,
             events,
             services: Arc::clone(&services) as Arc<dyn Services>,
+            annotations: Arc::default(),
         },
     )
     .unwrap();
     drop(context);
     (runtime, server, services)
+}
+
+/// Design, section 11: start a server, annotate it through `portero mcp`, see it in a listing,
+/// kill the server and see the annotation gone; an untrusted `service_start` is refused.
+#[test]
+fn agents_annotate_through_mcp_until_the_process_exits() {
+    let temp = TempDir::new();
+    let repo = temp.0.join("app");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    fs::write(repo.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    let mut http = Server::start(&repo);
+    let port = http.wait_for_port(&repo);
+    let socket = temp.0.join("portero.sock");
+
+    let (runtime, daemon, server) = serve_system(&socket);
+
+    let mut mcp = Mcp::start(&socket, &repo);
+    mcp.initialize();
+
+    let listener = |mcp: &mut Mcp| {
+        let listing = mcp.tool("ports_list", &json!({}));
+        assert_ne!(listing["isError"], true, "{listing}");
+        let listing = &listing["structuredContent"];
+        listing["projects"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|group| group["listeners"].as_array().unwrap().clone())
+            .chain(listing["no_project"].as_array().unwrap().clone())
+            .find(|row| row["port"] == port)
+    };
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while listener(&mut mcp).is_none() {
+        assert!(
+            Instant::now() < deadline,
+            "daemon did not see the HTTP fixture"
+        );
+        thread::sleep(Duration::from_millis(200));
+    }
+
+    let annotated = mcp.tool(
+        "port_annotate",
+        &json!({
+            "port": port,
+            "title": "Fixture API",
+            "ttl_seconds": 600,
+            "blocks": [
+                { "type": "kv", "items": [["Branch", "main"]] },
+                { "type": "secret", "label": "Token", "value": "fixture-hidden" }
+            ]
+        }),
+    );
+    assert_ne!(annotated["isError"], true, "{annotated}");
+    let row = listener(&mut mcp).unwrap();
+    assert_eq!(row["annotations"][0]["origin"], "Claude Code");
+    assert_eq!(row["annotations"][0]["title"], "Fixture API");
+    assert_eq!(row["annotations"][0]["untrusted"], true);
+    assert!(!row.to_string().contains("fixture-hidden"));
+
+    let refused = mcp.tool(
+        "service_start",
+        &json!({ "project": repo.to_str().unwrap(), "service": "web" }),
+    );
+    assert_eq!(refused["isError"], true);
+    assert!(
+        refused["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("not trusted")
+    );
+
+    drop(http);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while listener(&mut mcp).is_some() {
+        assert!(Instant::now() < deadline, "listener did not close");
+        thread::sleep(Duration::from_millis(200));
+    }
+    let gone = mcp.tool("port_info", &json!({ "port": port }));
+    assert_eq!(gone["structuredContent"]["listeners"], json!([]));
+    let stale = mcp.tool(
+        "port_annotate",
+        &json!({ "port": port, "title": "Too late" }),
+    );
+    assert_eq!(stale["isError"], true);
+
+    drop(mcp);
+    drop(server);
+    runtime.block_on(daemon.shutdown()).unwrap();
+}
+
+/// Polls the real system, as the app does, and serves it on `socket` without manifests.
+fn serve_system(
+    socket: &Path,
+) -> (
+    tokio::runtime::Runtime,
+    portero_daemon::Daemon,
+    portero_daemon::socket::SocketServer,
+) {
+    use portero_daemon::socket::SocketServer;
+    use portero_daemon::{AnnotationStore, Daemon, PollingPreferences};
+    use std::num::NonZeroU32;
+
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let context = runtime.enter();
+    let daemon = Daemon::start_system(
+        runtime.handle(),
+        PollingPreferences {
+            interval_seconds: NonZeroU32::new(1),
+            ..PollingPreferences::default()
+        },
+    )
+    .unwrap();
+    let server = SocketServer::bind(
+        socket,
+        SocketSources {
+            state: daemon.subscribe_state(),
+            events: daemon.subscribe_events(),
+            services: Arc::new(Fixture::default()),
+            annotations: Arc::new(AnnotationStore::default()),
+        },
+    )
+    .unwrap();
+    drop(context);
+    (runtime, daemon, server)
+}
+
+struct Mcp {
+    child: Child,
+    lines: std::sync::mpsc::Receiver<String>,
+    next: u64,
+}
+
+impl Mcp {
+    fn start(socket: &Path, cwd: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_portero"))
+            .arg("mcp")
+            .current_dir(cwd)
+            .env("PORTERO_SOCKET", socket)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let stdout = child.stdout.take().unwrap();
+        let (sender, lines) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { return };
+                if sender.send(line).is_err() {
+                    return;
+                }
+            }
+        });
+        Self {
+            child,
+            lines,
+            next: 1,
+        }
+    }
+
+    /// Initializes as Claude Code and checks the tool list.
+    fn initialize(&mut self) {
+        let init = self.request(
+            "initialize",
+            &json!({
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": { "name": "claude-code", "title": "Claude Code", "version": "1.0.0" }
+            }),
+        );
+        assert_eq!(init["result"]["serverInfo"]["name"], "portero");
+        self.notify("notifications/initialized");
+        let tools = self.request("tools/list", &json!({}));
+        let names: Vec<_> = tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect();
+        for name in [
+            "ports_list",
+            "port_annotate",
+            "service_start",
+            "service_logs",
+            "port_free",
+        ] {
+            assert!(names.iter().any(|tool| tool == name), "{name}");
+        }
+        assert!(!names.iter().any(|tool| tool.contains("trust")));
+    }
+
+    fn send(&mut self, message: &serde_json::Value) {
+        let stdin = self.child.stdin.as_mut().unwrap();
+        writeln!(stdin, "{message}").unwrap();
+        stdin.flush().unwrap();
+    }
+
+    fn notify(&mut self, method: &str) {
+        self.send(&json!({ "jsonrpc": "2.0", "method": method }));
+    }
+
+    fn request(&mut self, method: &str, params: &serde_json::Value) -> serde_json::Value {
+        let id = self.next;
+        self.next += 1;
+        self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
+        loop {
+            let line = self
+                .lines
+                .recv_timeout(Duration::from_secs(20))
+                .expect("portero mcp did not answer");
+            let message: serde_json::Value = serde_json::from_str(&line).unwrap();
+            if message["id"] == id {
+                return message;
+            }
+        }
+    }
+
+    fn tool(&mut self, name: &str, arguments: &serde_json::Value) -> serde_json::Value {
+        let response = self.request(
+            "tools/call",
+            &json!({ "name": name, "arguments": arguments }),
+        );
+        assert!(response.get("error").is_none(), "{response}");
+        response["result"].clone()
+    }
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        drop(self.child.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
 }
 
 fn portero(args: &[&str], cwd: &Path, socket: &Path) -> Output {

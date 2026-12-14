@@ -1,7 +1,11 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use portero_daemon::MAX_TTL_SECONDS;
 use portero_daemon::socket::protocol::{DEFAULT_LOG_LINES, MAX_LOG_LINES};
+
+/// Origin of annotations written with `portero annotate`.
+pub(super) const CLI_ORIGIN: &str = "portero CLI";
 
 const HELP: &str = "\
 Portero lists local listening ports and their owning processes.
@@ -11,11 +15,15 @@ Usage:
   portero info <port>
   portero logs <service> [--lines <n>] [--project <dir>]
   portero start|stop|restart <service> [--project <dir>]
+  portero annotate <port> --title <text> [--blocks <file>] [--ttl <seconds>]
+  portero annotate <port> --clear
+  portero mcp
   portero --help
 
 `ls` and `info` ask the Portero app when it is running and scan directly otherwise.
-`logs`, `start`, `stop` and `restart` need the app, and act only on services whose
-`portero.json` you trusted in the app.
+`logs`, `start`, `stop`, `restart` and `annotate` need the app; services run only
+when you trusted their `portero.json` in the app. `mcp` serves the Model Context
+Protocol on stdin and stdout for coding agents.
 ";
 const LIST_HELP: &str = "\
 Usage: portero ls [--json] [--all]
@@ -45,9 +53,31 @@ app must be running and the manifest must be trusted in the app.
   --project <dir>  Any folder inside the project (default: the current folder).
 ";
 
+const ANNOTATE_HELP: &str = "\
+Usage: portero annotate <port> --title <text> [--blocks <file>] [--ttl <seconds>] [--origin <name>]
+       portero annotate <port> --clear [--origin <name>]
+
+Show a note on a listening port in the Portero menu bar. It is bound to the process
+listening now and disappears when that process exits or the TTL ends.
+
+  --title <text>     Title (up to 200 characters).
+  --blocks <file>    JSON array of typed blocks (`-` reads standard input).
+  --ttl <seconds>    Lifetime, 1 to 86400 seconds.
+  --origin <name>    Name shown as the author (default: portero CLI).
+  --clear            Remove the annotation written with this origin.
+";
+const MCP_HELP: &str = "\
+Usage: portero mcp
+
+Serve the Model Context Protocol on stdin and stdout. Register it in an agent, for
+example: claude mcp add portero -- portero mcp
+";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Request {
     Help(&'static str),
+    /// The MCP server.
+    Mcp,
     /// Read-only commands, served by the app or by a direct scan.
     Run(Command),
     /// Commands that need the running app.
@@ -72,6 +102,17 @@ pub(super) enum AppCommand {
         service: String,
         project: Option<PathBuf>,
     },
+    Annotate {
+        port: u16,
+        title: String,
+        blocks: Option<PathBuf>,
+        ttl_seconds: Option<u64>,
+        origin: String,
+    },
+    ClearAnnotation {
+        port: u16,
+        origin: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,7 +134,11 @@ pub(super) fn parse(args: &[OsString]) -> Result<Request, &'static str> {
         Some("start") => parse_service(ServiceAction::Start, tail),
         Some("stop") => parse_service(ServiceAction::Stop, tail),
         Some("restart") => parse_service(ServiceAction::Restart, tail),
-        _ => Err("expected `ls`, `info`, `logs`, `start`, `stop` or `restart`"),
+        Some("annotate") => parse_annotate(tail),
+        Some("mcp") if is_help(tail) => Ok(Request::Help(MCP_HELP)),
+        Some("mcp") if tail.is_empty() => Ok(Request::Mcp),
+        Some("mcp") => Err("usage: `portero mcp`"),
+        _ => Err("expected `ls`, `info`, `logs`, `start`, `stop`, `restart`, `annotate` or `mcp`"),
     }
 }
 
@@ -114,6 +159,74 @@ fn parse_list(args: &[OsString]) -> Result<Request, &'static str> {
         }
     }
     Ok(Request::Run(Command::List { json, all }))
+}
+
+fn parse_port(value: Option<&OsString>) -> Option<u16> {
+    value?
+        .to_str()
+        .filter(|port| port.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|port| port.parse().ok())
+        .filter(|&port| port != 0)
+}
+
+fn parse_annotate(args: &[OsString]) -> Result<Request, &'static str> {
+    const USAGE: &str = "usage: `portero annotate <port> --title <text> [--blocks <file>] [--ttl <seconds>]` or `portero annotate <port> --clear`";
+    if is_help(args) {
+        return Ok(Request::Help(ANNOTATE_HELP));
+    }
+    let Some((port, rest)) = args.split_first() else {
+        return Err(USAGE);
+    };
+    let port = parse_port(Some(port)).ok_or("port must be a number between 1 and 65535")?;
+    let (mut title, mut blocks, mut ttl, mut origin, mut clear) = (None, None, None, None, false);
+    let mut rest = rest.iter();
+    while let Some(arg) = rest.next() {
+        match arg.to_str() {
+            Some("--title") if title.is_none() => {
+                title = Some(
+                    rest.next()
+                        .and_then(|value| value.to_str())
+                        .ok_or(USAGE)?
+                        .to_owned(),
+                );
+            }
+            Some("--blocks") if blocks.is_none() => blocks = Some(rest.next().ok_or(USAGE)?.into()),
+            Some("--ttl") if ttl.is_none() => {
+                ttl = Some(
+                    rest.next()
+                        .and_then(|value| value.to_str())
+                        .filter(|value| value.bytes().all(|byte| byte.is_ascii_digit()))
+                        .and_then(|value| value.parse().ok())
+                        .filter(|ttl| (1..=MAX_TTL_SECONDS).contains(ttl))
+                        .ok_or("--ttl must be a number of seconds between 1 and 86400")?,
+                );
+            }
+            Some("--origin") if origin.is_none() => {
+                origin = Some(
+                    rest.next()
+                        .and_then(|value| value.to_str())
+                        .ok_or(USAGE)?
+                        .to_owned(),
+                );
+            }
+            Some("--clear") if !clear => clear = true,
+            _ => return Err(USAGE),
+        }
+    }
+    let origin = origin.unwrap_or_else(|| CLI_ORIGIN.into());
+    if clear {
+        if title.is_some() || blocks.is_some() || ttl.is_some() {
+            return Err(USAGE);
+        }
+        return Ok(Request::App(AppCommand::ClearAnnotation { port, origin }));
+    }
+    Ok(Request::App(AppCommand::Annotate {
+        port,
+        title: title.ok_or(USAGE)?,
+        blocks,
+        ttl_seconds: ttl,
+        origin,
+    }))
 }
 
 fn parse_info(args: &[OsString]) -> Result<Request, &'static str> {
@@ -287,5 +400,35 @@ mod tests {
         assert!(parse_args(&["start"]).is_err());
         assert!(parse_args(&["start", "--trust", "web"]).is_err());
         assert!(parse_args(&["stop", "web", "--project"]).is_err());
+    }
+
+    #[test]
+    fn parses_annotations_and_mcp() {
+        assert_eq!(
+            parse_args(&[
+                "annotate", "3000", "--title", "API", "--blocks", "-", "--ttl", "60"
+            ]),
+            Ok(Request::App(AppCommand::Annotate {
+                port: 3000,
+                title: "API".into(),
+                blocks: Some("-".into()),
+                ttl_seconds: Some(60),
+                origin: CLI_ORIGIN.into(),
+            }))
+        );
+        assert_eq!(
+            parse_args(&["annotate", "3000", "--clear", "--origin", "Codex"]),
+            Ok(Request::App(AppCommand::ClearAnnotation {
+                port: 3000,
+                origin: "Codex".into(),
+            }))
+        );
+        assert!(parse_args(&["annotate", "3000"]).is_err());
+        assert!(parse_args(&["annotate", "0", "--title", "API"]).is_err());
+        assert!(parse_args(&["annotate", "3000", "--title", "API", "--ttl", "86401"]).is_err());
+        assert!(parse_args(&["annotate", "3000", "--clear", "--title", "API"]).is_err());
+        assert_eq!(parse_args(&["mcp"]), Ok(Request::Mcp));
+        assert_eq!(parse_args(&["mcp", "--help"]), Ok(Request::Help(MCP_HELP)));
+        assert!(parse_args(&["mcp", "--stdio"]).is_err());
     }
 }

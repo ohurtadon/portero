@@ -7,6 +7,8 @@ A macOS menu bar app that shows what is listening on your machine's ports, group
 
 Design document: [`docs/DESIGN.md`](docs/DESIGN.md). Development plan: [`docs/PLAN.md`](docs/PLAN.md).
 
+Guides: [`portero.json` for your projects](docs/MANIFEST.md) and [using Portero from coding agents](docs/AGENTS_INTEGRATION.md) (`portero mcp`).
+
 Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md). Security reports: [`SECURITY.md`](SECURITY.md).
 
 ## Build the menu bar app

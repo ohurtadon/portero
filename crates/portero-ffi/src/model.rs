@@ -4,7 +4,7 @@ use std::net::IpAddr;
 use portero_core::{Category, DockerRuntime, Snapshot, SnapshotListener, docker_runtime};
 use portero_daemon::{DaemonState, Event};
 
-use crate::manifest_model::ManifestView;
+use crate::manifest_model::{ManifestView, PanelBlock};
 
 /// A read-only listener row. Service-supplied text is plain and untrusted.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -33,6 +33,21 @@ pub struct PortRow {
     pub http_title: Option<String>,
     /// HTTP response status when a probe received a response.
     pub http_status: Option<u16>,
+    /// Live annotations from agents, as typed blocks with opaque secret handles.
+    pub annotations: Vec<MenuAnnotation>,
+}
+
+/// An agent's annotation on a listener. All text is untrusted and shown as plain text.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MenuAnnotation {
+    /// Client name, such as "Claude Code".
+    pub origin: String,
+    /// Title.
+    pub title: String,
+    /// Typed blocks. Secret values are revealed only through the session.
+    pub blocks: Vec<PanelBlock>,
+    /// Unix time in seconds when it expires.
+    pub expires_at: Option<u64>,
 }
 
 /// Display-only container metadata for one published listener.
@@ -170,6 +185,7 @@ impl From<&SnapshotListener> for PortRow {
                 .map(str::to_owned),
             http_title: entry.http.as_ref().and_then(|http| http.title.clone()),
             http_status: entry.http.as_ref().map(|http| http.status),
+            annotations: Vec::new(),
         }
     }
 }

@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use portero_daemon::socket::protocol::{
-    EndpointRow, ErrorReason, ManifestTrust, PROTOCOL_VERSION, ServiceList, ServiceRow,
-    ServiceStatus,
+    DeclaredPort, EndpointRow, ErrorReason, ManifestTrust, PROTOCOL_VERSION, ServiceList,
+    ServiceRow, ServiceStatus,
 };
 use portero_daemon::socket::{ServiceVerb, Services};
 
@@ -106,6 +106,27 @@ impl Services for SocketServices {
         self.app
             .act(root, id, &revision, action, &running_apps)
             .map_err(reason)
+    }
+
+    fn declared_ports(&self) -> Vec<DeclaredPort> {
+        let menu = lock(&self.app.menu);
+        menu.snapshot
+            .iter()
+            .flat_map(|snapshot| &snapshot.projects)
+            .flat_map(|group| {
+                group
+                    .manifest
+                    .iter()
+                    .flat_map(|manifest| &manifest.services)
+                    .flat_map(move |service| {
+                        service.endpoints.iter().map(move |endpoint| DeclaredPort {
+                            root: group.root.clone(),
+                            service: service.id.clone(),
+                            port: endpoint.port,
+                        })
+                    })
+            })
+            .collect()
     }
 
     fn logs(&self, root: &str, id: &str, lines: usize) -> Result<Vec<String>, ErrorReason> {

@@ -1,5 +1,6 @@
 //! UniFFI interface for the local daemon, listener actions and preferences.
 
+mod annotations;
 mod manifest_model;
 mod manifests;
 mod model;
@@ -19,8 +20,8 @@ pub use service_control::{ServiceAction, ServiceError, ServiceState};
 pub use service_logs::run_service_log_worker;
 
 pub use model::{
-    ListenerEvent, ListenerEventKind, MenuContainer, MenuDockerGroup, MenuDockerRuntime, MenuGroup,
-    MenuProcessId, MenuSnapshot, MenuState, PortRow,
+    ListenerEvent, ListenerEventKind, MenuAnnotation, MenuContainer, MenuDockerGroup,
+    MenuDockerRuntime, MenuGroup, MenuProcessId, MenuSnapshot, MenuState, PortRow,
 };
 pub use session::{
     ActionError, MenuPreferences, PorteroObserver, PorteroSession, StartError, start_daemon,

@@ -1,6 +1,7 @@
 //! The `portero` command-line interface for local listening ports.
 
 mod arguments;
+mod mcp;
 mod output;
 #[cfg(test)]
 mod tests;
@@ -14,8 +15,8 @@ use portero_core::{
     SystemPortSource, resolve_project, snapshot,
 };
 use portero_daemon::socket::protocol::{
-    ErrorReason, Listing, PortInfo, PortInfoParams, PortsListParams, ServiceLogs,
-    ServiceLogsParams, ServiceParams, method,
+    Cleared, ErrorReason, Listing, PortAnnotateParams, PortClearParams, PortInfo, PortInfoParams,
+    PortsListParams, ServiceLogs, ServiceLogsParams, ServiceParams, method,
 };
 use portero_daemon::socket::{Client, ClientError, client_socket_path};
 use serde_json::Value;
@@ -34,6 +35,8 @@ enum RunError {
     AppNotRunning,
     #[error("{} is not inside a Git repository", .0.display())]
     NotInProject(PathBuf),
+    #[error("--blocks must contain a JSON array of typed blocks")]
+    InvalidBlocks,
     #[error("no service `{id}` in a project Portero knows at {root}")]
     UnknownService { id: String, root: String },
     #[error(transparent)]
@@ -59,6 +62,16 @@ fn main() -> ExitCode {
         }
     };
 
+    if request == Request::Mcp {
+        // The MCP server writes to stdout from its own threads, so it must not hold the lock.
+        return match mcp::serve() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("portero: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut stdout = io::stdout().lock();
     match dispatch(request, &mut stdout) {
         Ok(()) => ExitCode::SUCCESS,
@@ -75,6 +88,7 @@ fn main() -> ExitCode {
 fn dispatch(request: Request, writer: &mut impl Write) -> Result<(), RunError> {
     match request {
         Request::Help(help) => writer.write_all(help.as_bytes())?,
+        Request::Mcp => mcp::serve()?,
         Request::Run(command) => {
             let served = match connect()? {
                 Some(mut client) => match ask_app(command, &mut client, writer) {
@@ -123,6 +137,7 @@ fn ask_app(command: Command, client: &mut Client, writer: &mut impl Write) -> Re
                 method::PORTS_LIST,
                 Some(to_params(&PortsListParams {
                     include_system: all,
+                    project: None,
                 })),
             )?;
             write_listing(writer, &listing, json)?;
@@ -225,8 +240,65 @@ fn run_app(
                 .map_err(|error| service_error(error, &service, &root))?;
             writeln!(writer, "{done} `{service}`.")?;
         }
+        AppCommand::Annotate {
+            port,
+            title,
+            blocks,
+            ttl_seconds,
+            origin,
+        } => {
+            let blocks = match blocks {
+                None => Value::Array(Vec::new()),
+                Some(path) => read_blocks(current, &path)?,
+            };
+            let params = PortAnnotateParams {
+                origin,
+                port,
+                title,
+                blocks,
+                ttl_seconds,
+            };
+            client
+                .call::<Value>(method::PORT_ANNOTATE, Some(to_params(&params)))
+                .map_err(|error| match error {
+                    ClientError::Rpc(error)
+                        if error.portero_reason() == Some(ErrorReason::NotFound) =>
+                    {
+                        RunError::PortNotFound(port)
+                    }
+                    error => error.into(),
+                })?;
+            writeln!(writer, "Annotated port {port}.")?;
+        }
+        AppCommand::ClearAnnotation { port, origin } => {
+            let Cleared { cleared } = client.call(
+                method::PORT_CLEAR_ANNOTATION,
+                Some(to_params(&PortClearParams { origin, port })),
+            )?;
+            if cleared {
+                writeln!(writer, "Cleared the annotation on port {port}.")?;
+            } else {
+                writeln!(writer, "No annotation from this origin on port {port}.")?;
+            }
+        }
     }
     Ok(())
+}
+
+/// Reads a JSON array of blocks from a file, or from standard input for `-`.
+fn read_blocks(current: &Path, path: &Path) -> Result<Value, RunError> {
+    use std::io::Read;
+
+    const LIMIT: u64 = portero_daemon::MAX_ANNOTATION_BYTES as u64 + 1;
+    let mut input = String::new();
+    if path == Path::new("-") {
+        io::stdin().take(LIMIT).read_to_string(&mut input)?;
+    } else {
+        std::fs::File::open(current.join(path))?
+            .take(LIMIT)
+            .read_to_string(&mut input)?;
+    }
+    serde_json::from_str(&input).map_err(|_| RunError::InvalidBlocks)
 }
 
 fn service_error(error: ClientError, id: &str, root: &str) -> RunError {
@@ -242,7 +314,7 @@ fn service_error(error: ClientError, id: &str, root: &str) -> RunError {
 }
 
 /// The canonical root of the Git repository that contains `project` (or `current`).
-fn project_root(current: &Path, project: Option<&Path>) -> Result<String, RunError> {
+pub(crate) fn project_root(current: &Path, project: Option<&Path>) -> Result<String, RunError> {
     let folder = current.join(project.unwrap_or(Path::new(".")));
     let folder = folder
         .canonicalize()

@@ -1,0 +1,130 @@
+# The `portero.json` guide
+
+A `portero.json` at the root of a Git repository tells Portero what the project runs: its services, their ports and links, how to start and stop them, and panels of extra information. Portero shows it in the menu bar under the project, and agents see it through `portero mcp` ([agent integration](AGENTS_INTEGRATION.md)).
+
+Commit it with the project. Reading it is always safe; **nothing in it runs until you trust it in the Portero app**.
+
+## A first manifest
+
+```json
+{
+  "$schema": "https://raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json",
+  "version": 1,
+  "project": { "name": "My App" },
+  "services": [
+    {
+      "id": "web",
+      "name": "Web",
+      "kind": "process",
+      "port": 3000,
+      "url": "http://localhost:3000",
+      "start": ["npm", "run", "dev"]
+    }
+  ]
+}
+```
+
+The `$schema` line gives editors completion and validation. The [JSON Schema](../schema/portero.schema.json) is the reference for every field.
+
+## Services
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | Unique ID within the manifest; agents and the CLI use it (`portero start web`). |
+| `name` | yes | Name shown in the menu. |
+| `kind` | yes | `process` or `stack` (below). |
+| `start` | yes | The command, as an array: executable first, then each argument. |
+| `stop` | no | Command that stops it. |
+| `cwd` | no | Working directory, relative to the repository root (default `.`). It must stay inside the repository. |
+| `port` | no | Port the service listens on. |
+| `url` | no | Link to open (`http` or `https` only). |
+| `env` | no | Extra environment variables. Their values are never shown in the interface or written to logs. |
+| `requires` | no | IDs of services that must be running before this one starts. |
+| `requires_app` | no | A macOS app (name or bundle ID, such as `Docker`) that must be running. |
+| `components` | no | For stacks: the parts it brings up, each with `id`, `name`, `port` and an optional `url`. |
+
+### `process` and `stack`
+
+- A **`process`** is a server that keeps running in the foreground (`npm run dev`, `cargo run`). Portero launches it in its own process group, keeps its log, and stops it with `SIGTERM` (then `SIGKILL` after 5 seconds) or with its `stop` command.
+- A **`stack`** is a command that brings something up and exits (`docker compose up -d`). Give it a `stop` command; its status comes from its components' ports: all listening means running, some means partial.
+
+```json
+{
+  "id": "data",
+  "name": "Data stack",
+  "kind": "stack",
+  "cwd": "infra",
+  "start": ["docker", "compose", "up", "-d"],
+  "stop": ["docker", "compose", "down"],
+  "requires_app": "Docker",
+  "components": [
+    { "id": "postgres", "name": "Postgres", "port": 5432 },
+    { "id": "adminer", "name": "Adminer", "port": 8081, "url": "http://localhost:8081" }
+  ]
+}
+```
+
+### Commands are arrays, never shell strings
+
+`start` and `stop` run directly, without a shell: there are no pipes, `&&`, globbing or variable expansion. When you need them, put them in a script in the repository and run the script:
+
+```json
+"start": ["./scripts/dev.sh"]
+```
+
+The executable is looked up in the `PATH` the Portero app inherited, which on macOS is shorter than your terminal's. If a tool lives in a version manager or Homebrew, use a script that sets it up, or an absolute path.
+
+### Ports belong to their repository
+
+A service claims a port only when the listening process runs inside the repository (or is a container of its Compose project). A server on 3000 from another checkout is never mistaken for yours.
+
+## Panels
+
+Panels add information under the project in the menu: links, test accounts, notes. Give either inline `blocks` or a `source` file in the repository with a JSON array of blocks (useful when a script generates it):
+
+```json
+"panels": [
+  {
+    "id": "accounts",
+    "title": "Test accounts",
+    "blocks": [
+      {
+        "type": "table",
+        "columns": ["User", "Password"],
+        "rows": [["test-user@example.test", "…"]],
+        "secret_columns": ["Password"]
+      }
+    ]
+  },
+  { "id": "links", "title": "Dev links", "source": "tools/portero/links.json" }
+]
+```
+
+Portero rereads manifests and panel sources every two seconds.
+
+### Blocks
+
+The app renders typed blocks only, as native text: no HTML and no Markdown.
+
+| `type` | Fields |
+|---|---|
+| `text` | `text`: a plain paragraph (2,000 characters at most). |
+| `kv` | `items`: an array of `[key, value]` pairs. |
+| `table` | `columns` and `rows` (one cell per column, 200 rows at most); optional `secret_columns`. |
+| `link` | `label` and `url` (`http` or `https`). |
+| `badge` | `text` and `tone`: `info`, `ok`, `warn` or `error`. |
+| `secret` | `label` and `value`; the value stays hidden until you select Reveal. |
+
+Agents use the same blocks in [annotations](AGENTS_INTEGRATION.md#annotations).
+
+## Trust
+
+The first time Portero sees a manifest, its Start buttons are disabled. Open the menu, select **Review Trust** on the project, and check the commands, working directories and environment variable names (sensitive arguments are masked). Approving records a digest of the executable fields (`id`, `kind`, `cwd`, `start`, `stop` and `env` of each service) for that repository.
+
+If any of those fields change, for example after a pull or when an agent edits the file, the project goes back to needing review. Names, URLs, ports and panels can change freely.
+
+Only you can grant trust, in the app. The CLI, the socket and MCP can read the manifest and act on trusted services, but have no way to approve one.
+
+## Checking a manifest
+
+The menu shows validation errors with the field path and, for JSON syntax errors, the line and column. `portero ls` and `ports_list` show which listeners match a declared service.

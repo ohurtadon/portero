@@ -131,6 +131,14 @@ fn write_listener_info(writer: &mut impl Write, entry: &ListenerDetail) -> io::R
     } else {
         writeln!(writer, "  HTTP: unavailable")?;
     }
+    for annotation in &listener.annotations {
+        writeln!(
+            writer,
+            "  Annotation: {} (from {})",
+            terminal_text(&annotation.title),
+            terminal_text(&annotation.origin)
+        )?;
+    }
     Ok(())
 }
 
