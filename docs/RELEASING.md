@@ -6,7 +6,8 @@ How a version becomes a signed, notarized DMG on GitHub. The pipeline is [`relea
 
 - `Portero-<version>.dmg`: the universal (arm64 and x86_64) app, signed with a Developer ID Application certificate, notarized and stapled, next to an `Applications` link.
 - `SHA256SUMS`: the checksum of the DMG.
-- Inside the app, `Contents/Helpers/portero`: the universal CLI, signed with the app. Settings links it into `/usr/local/bin`; the Homebrew cask will do the same (plan, M5.2).
+- `portero.rb`: the Homebrew cask for this version, generated from `SHA256SUMS` (see "Publishing the Homebrew cask").
+- Inside the app, `Contents/Helpers/portero`: the universal CLI, signed with the app. Settings links it into `/usr/local/bin`; the Homebrew cask links it into Homebrew's `bin` directory.
 
 The release is created as a **draft**. Nothing is public until the owner publishes it.
 
@@ -41,6 +42,26 @@ git push origin vX.Y.Z
 ```
 
 4. The workflow creates a draft release with the DMG and `SHA256SUMS`. Download the DMG on a clean Mac, check it (below), edit the notes and publish.
+
+## Publishing the Homebrew cask
+
+The cask lives in its own repository, `ohurtadon/homebrew-tap` (decision D8 in the design): Homebrew only treats a repository whose name starts with `homebrew-` as a tap. This repository keeps the template (`packaging/homebrew/portero.rb.in`) and the generator (`scripts/make-cask.sh`), and every release carries the finished cask as the `portero.rb` asset.
+
+**Once**, create the public repository `ohurtadon/homebrew-tap` with a README, and protect `main` as in this repository. Create it before the first release, so the pull request with the cask can follow right after publishing: the cask downloads the DMG from the published release.
+
+**For each release**, after you publish it:
+
+1. Download `portero.rb` from the release and, in a branch of the tap, copy it to `Casks/portero.rb`.
+2. In the tap, run `brew style` and `brew audit --cask --new ohurtadon/tap/portero`, and open a pull request.
+3. On a clean Mac, after merging: `brew install --cask ohurtadon/tap/portero`. Portero must open with no Gatekeeper warning, and `portero --version` must work from a new terminal. Then `brew uninstall --cask ohurtadon/tap/portero` must quit the app and remove the link.
+
+Things to check the first time:
+
+- Homebrew 7 asks to trust non-official taps (`brew trust`). If installing needs it, the install instructions in the README and on the site must say so, and the plan item stays open until they do.
+- The cask links `portero` into Homebrew's `bin` (`/opt/homebrew/bin` on Apple silicon). A graphical app that launches an agent may not have it on its `PATH`; the agent guide covers registering the absolute path.
+- Settings can also link `portero` into `/usr/local/bin`. Both links point at the same helper, so having both does no harm.
+
+Updating the tap by hand costs one small pull request per release. Automating it would need a token that lets a workflow here write to the tap, which is a new secret and a new trust boundary; do not add it without the owner deciding it.
 
 ## Checking a DMG
 
