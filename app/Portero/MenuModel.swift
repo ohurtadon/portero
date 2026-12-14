@@ -93,9 +93,11 @@ final class MenuModel {
         syncFavorites()
     }
 
-    /// The manifest service that declares `port`, if the manifest has one.
+    /// The manifest service that declares `port`. A port that several services declare is
+    /// ambiguous (validation allows it), so it matches none rather than an arbitrary one.
     func service(on port: UInt16, in manifest: ManifestView?) -> ManifestService? {
-        manifest?.services.first { $0.endpoints.contains { $0.port == port } }
+        let matches = manifest?.services.filter { $0.endpoints.contains { $0.port == port } } ?? []
+        return matches.count == 1 ? matches[0] : nil
     }
 
     /// The name shown for a listener: the manifest service that declares its port, then the title
