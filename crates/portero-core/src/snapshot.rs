@@ -4,10 +4,13 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
+use std::sync::Arc;
 
+use crate::docker::match_container;
 use crate::{
-    Category, HttpProbe, HttpProbeResult, Listener, PortSource, ProcessId, ProcessInfo, Project,
-    Protocol, SourceError, classify_process, resolve_project,
+    Category, DockerBinding, DockerContainer, HttpProbe, HttpProbeResult, Listener, PortSource,
+    ProcessId, ProcessInfo, Project, Protocol, Scan, SourceError, classify_process, docker_runtime,
+    resolve_project,
 };
 
 /// All listeners in one scan, organized by project and category.
@@ -41,6 +44,8 @@ pub struct SnapshotListener {
     pub category: Category,
     /// HTTP metadata, when an eligible probe received a response. The page metadata is untrusted.
     pub http: Option<HttpProbeResult>,
+    /// The unambiguous container that published this host listener, if known.
+    pub container: Option<Arc<DockerContainer>>,
 }
 
 /// Process metadata for display and export. Command arguments are masked.
@@ -102,6 +107,18 @@ pub fn snapshot(
     options: SnapshotOptions<'_>,
 ) -> Result<Snapshot, SourceError> {
     let scan = source.scan()?;
+    Ok(snapshot_from_scan(&scan, options, &[]))
+}
+
+/// Enriches a captured scan with project, HTTP and optional local Docker metadata.
+///
+/// Docker bindings annotate matching host listeners. They cannot create a new listener.
+#[must_use]
+pub fn snapshot_from_scan(
+    scan: &Scan,
+    options: SnapshotOptions<'_>,
+    docker_bindings: &[DockerBinding],
+) -> Snapshot {
     let owners = if options.http_probe.is_some() {
         loopback_owners(&scan.listeners)
     } else {
@@ -110,6 +127,7 @@ pub fn snapshot(
     let mut enrichment = BTreeMap::new();
     let mut probes = BTreeMap::new();
     let mut projects = BTreeMap::new();
+    let mut compose_projects = BTreeMap::new();
     let mut snapshot = Snapshot::default();
 
     for listener in &scan.listeners {
@@ -136,6 +154,20 @@ pub fn snapshot(
             .map_or((None, Category::NoProject), |(process, category)| {
                 (Some(process.clone()), *category)
             });
+        let container = process
+            .as_ref()
+            .filter(|_| category == Category::Development)
+            .and_then(|process| docker_runtime(&process.name, process.executable.as_deref()))
+            .and_then(|runtime| match_container(listener, runtime, docker_bindings));
+        let project = match container.as_deref() {
+            Some(container) => container.compose_directory.as_ref().and_then(|directory| {
+                compose_projects
+                    .entry(directory.clone())
+                    .or_insert_with(|| compose_repository(directory))
+                    .clone()
+            }),
+            None => process.as_ref().and_then(|process| process.project.clone()),
+        };
         let http = options.http_probe.and_then(|probe| {
             let port = listener.port;
             if category != Category::Development
@@ -160,18 +192,15 @@ pub fn snapshot(
             process,
             category,
             http,
+            container,
         };
         if category == Category::System {
             snapshot.system.push(entry);
-        } else if let Some(project) = entry
-            .process
-            .as_ref()
-            .and_then(|process| process.project.as_ref())
-        {
+        } else if let Some(project) = project {
             projects
                 .entry(project.root.clone())
                 .or_insert_with(|| ProjectGroup {
-                    project: project.clone(),
+                    project,
                     listeners: Vec::new(),
                 })
                 .listeners
@@ -181,7 +210,18 @@ pub fn snapshot(
         }
     }
     snapshot.projects = projects.into_values().collect();
-    Ok(snapshot)
+    snapshot
+}
+
+fn compose_repository(directory: &std::path::Path) -> Option<Project> {
+    if !directory.is_absolute() {
+        return None;
+    }
+    let directory = directory.canonicalize().ok()?;
+    directory
+        .is_dir()
+        .then(|| resolve_project(&directory))
+        .flatten()
 }
 
 fn enrich_process(process: &ProcessInfo, signed_by_apple: bool) -> (SnapshotProcess, Category) {
@@ -233,8 +273,8 @@ fn loopback_owners(listeners: &[Listener]) -> BTreeMap<u16, Option<ProcessId>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::FixturePortSource;
     use crate::test_support::TempDir;
-    use crate::{FixturePortSource, Scan};
     use std::cell::RefCell;
     use std::fs;
     use std::path::Path;
@@ -340,6 +380,61 @@ mod tests {
 
     fn ports(listeners: &[SnapshotListener]) -> Vec<u16> {
         listeners.iter().map(|entry| entry.listener.port).collect()
+    }
+
+    #[test]
+    fn groups_compose_ports_with_their_repository_and_preserves_unmatched_listeners() {
+        use crate::DockerRuntime;
+
+        let temp = TempDir::new();
+        let project = repository(&temp.path().join("my-app"), "feature/search");
+        let compose = project.join("infra");
+        fs::create_dir(&compose).unwrap();
+        let scan = source(
+            (3000..3005)
+                .map(|port| listener(port, if port == 3002 { 11 } else { 10 }, &["127.0.0.1"]))
+                .collect(),
+            vec![
+                process(10, "com.docker.backend"),
+                in_project(process(11, "node"), &project),
+            ],
+        )
+        .scan()
+        .unwrap();
+        let binding = |port, directory| DockerBinding {
+            host: "127.0.0.1".parse().unwrap(),
+            port,
+            container: Arc::new(DockerContainer {
+                runtime: DockerRuntime::Desktop,
+                id: format!("fixture-{port}"),
+                name: "my-app-db-1".into(),
+                image: None,
+                compose_project: Some("my-app".into()),
+                compose_directory: Some(directory),
+            }),
+        };
+        let bindings = [
+            binding(3000, compose.clone()),
+            binding(3001, project.join("does-not-exist")),
+            binding(3002, compose.clone()), // Native listener: the Docker metadata does not apply.
+            binding(3004, "my-app/infra".into()),
+            binding(3005, compose), // Published binding has no observed host listener.
+        ];
+        let snapshot = snapshot_from_scan(&scan, SnapshotOptions::default(), &bindings);
+        let [group] = snapshot.projects.as_slice() else {
+            panic!("expected one repository")
+        };
+        assert_eq!(group.project.root, project);
+        assert_eq!(group.project.branch.as_deref(), Some("feature/search"));
+        assert_eq!(ports(&group.listeners), [3000, 3002]);
+        assert!(group.listeners[0].container.is_some());
+        assert!(group.listeners[1].container.is_none());
+        assert_eq!(ports(&snapshot.no_project), [3001, 3003, 3004]);
+        assert!(snapshot.no_project[1].container.is_none());
+        assert!(
+            snapshot.no_project[0].container.is_some()
+                && snapshot.no_project[2].container.is_some()
+        );
     }
 
     #[test]

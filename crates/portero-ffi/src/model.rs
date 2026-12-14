@@ -1,6 +1,7 @@
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 
-use portero_core::{Category, Snapshot, SnapshotListener};
+use portero_core::{Category, DockerRuntime, Snapshot, SnapshotListener, docker_runtime};
 use portero_daemon::{DaemonState, Event};
 
 /// A read-only listener row. Service-supplied text is plain and untrusted.
@@ -16,6 +17,10 @@ pub struct PortRow {
     pub owner_uid: Option<u32>,
     /// Process name when the scan can identify the owner.
     pub process_name: Option<String>,
+    /// Whether this socket is owned by a shared Docker port forwarder.
+    pub docker_forwarder: bool,
+    /// Container display metadata when the local Docker binding is unambiguous.
+    pub container: Option<MenuContainer>,
     /// Whether this row counts as development and is eligible for close notifications.
     pub development: bool,
     /// Default HTTP URL if the listener accepts a loopback connection.
@@ -26,6 +31,17 @@ pub struct PortRow {
     pub http_title: Option<String>,
     /// HTTP response status when a probe received a response.
     pub http_status: Option<u16>,
+}
+
+/// Display-only container metadata for one published listener.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MenuContainer {
+    /// Container name.
+    pub name: String,
+    /// Image reference when reported.
+    pub image: Option<String>,
+    /// Compose project name when reported.
+    pub compose_project: Option<String>,
 }
 
 /// Process identity for matching rows before applying a destructive action.
@@ -50,11 +66,35 @@ pub struct MenuGroup {
     pub rows: Vec<PortRow>,
 }
 
+/// Local Docker engine used by a group of published listeners.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MenuDockerRuntime {
+    /// Docker Desktop for Mac.
+    Desktop,
+    /// `OrbStack` on macOS.
+    OrbStack,
+}
+
+/// Containers that could not be associated with a local Git repository.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct MenuDockerGroup {
+    /// Group identity scoped to the runtime.
+    pub id: String,
+    /// Engine that published these ports.
+    pub runtime: MenuDockerRuntime,
+    /// Compose project name. Standalone containers are grouped under the runtime.
+    pub compose_project: Option<String>,
+    /// Listeners in scan order.
+    pub rows: Vec<PortRow>,
+}
+
 /// The read-only view of the most recent successful scan.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MenuSnapshot {
     /// Listeners organized under their project roots.
     pub projects: Vec<MenuGroup>,
+    /// Docker listeners without a Git project, grouped by runtime and Compose project.
+    pub docker_groups: Vec<MenuDockerGroup>,
     /// Listeners outside any project.
     pub no_project: Vec<PortRow>,
     /// System listeners, presented separately from development ports.
@@ -95,6 +135,9 @@ pub struct ListenerEvent {
 impl From<&SnapshotListener> for PortRow {
     fn from(entry: &SnapshotListener) -> Self {
         let listener = &entry.listener;
+        let docker_forwarder = entry.process.as_ref().is_some_and(|process| {
+            docker_runtime(&process.name, process.executable.as_deref()).is_some()
+        });
         Self {
             id: format!(
                 "{}:{}:{}",
@@ -107,11 +150,18 @@ impl From<&SnapshotListener> for PortRow {
             },
             owner_uid: entry.process.as_ref().and_then(|process| process.uid),
             process_name: entry.process.as_ref().map(|process| process.name.clone()),
+            docker_forwarder,
+            container: entry.container.as_deref().map(|container| MenuContainer {
+                name: container.name.clone(),
+                image: container.image.clone(),
+                compose_project: container.compose_project.clone(),
+            }),
             development: entry.category == Category::Development,
             loopback_url: loopback_url(&listener.addresses, listener.port),
             directory: entry
                 .process
                 .as_ref()
+                .filter(|_| !docker_forwarder)
                 .and_then(|process| process.cwd.as_ref()?.to_str())
                 .map(str::to_owned),
             http_title: entry.http.as_ref().and_then(|http| http.title.clone()),
@@ -159,9 +209,38 @@ impl From<&Snapshot> for MenuSnapshot {
             .chain(&snapshot.no_project)
             .filter(|listener| listener.category == Category::Development)
             .count() as u64;
+        let mut docker_groups = BTreeMap::<_, Vec<_>>::new();
+        let mut no_project = Vec::new();
+        for entry in &snapshot.no_project {
+            let row = PortRow::from(entry);
+            if let Some(container) = entry.container.as_deref() {
+                docker_groups
+                    .entry((container.runtime, container.compose_project.as_deref()))
+                    .or_default()
+                    .push(row);
+            } else {
+                no_project.push(row);
+            }
+        }
+        let docker_groups = docker_groups
+            .into_iter()
+            .map(|((runtime, project), rows)| {
+                let (prefix, runtime) = match runtime {
+                    DockerRuntime::Desktop => ("desktop", MenuDockerRuntime::Desktop),
+                    DockerRuntime::OrbStack => ("orbstack", MenuDockerRuntime::OrbStack),
+                };
+                MenuDockerGroup {
+                    id: format!("{prefix}:{}", project.unwrap_or_default()),
+                    runtime,
+                    compose_project: project.map(str::to_owned),
+                    rows,
+                }
+            })
+            .collect();
         Self {
             projects,
-            no_project: snapshot.no_project.iter().map(PortRow::from).collect(),
+            docker_groups,
+            no_project,
             system: snapshot.system.iter().map(PortRow::from).collect(),
             development_count,
         }
@@ -194,6 +273,56 @@ impl From<&Event> for ListenerEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use portero_core::{DockerContainer, Listener, ProcessId, Protocol};
+    use std::sync::Arc;
+
+    #[test]
+    fn projects_container_groups_without_duplicating_port_rows() {
+        let row = |port, engine: Option<DockerRuntime>, name: Option<&str>| SnapshotListener {
+            listener: Listener {
+                port,
+                protocol: Protocol::Tcp,
+                addresses: vec!["127.0.0.1".parse().unwrap()],
+                process: ProcessId { pid: 42, start: 1 },
+            },
+            process: None,
+            category: Category::Development,
+            http: None,
+            container: engine.map(|runtime| {
+                Arc::new(DockerContainer {
+                    runtime,
+                    id: format!("fixture-{port}"),
+                    name: "my-app-db-1".into(),
+                    image: Some("example.test/db:dev".into()),
+                    compose_project: name.map(str::to_owned),
+                    compose_directory: None,
+                })
+            }),
+        };
+        let snapshot = Snapshot {
+            no_project: vec![
+                row(3000, Some(DockerRuntime::Desktop), Some("my-app")),
+                row(3001, Some(DockerRuntime::OrbStack), Some("my-app")),
+                row(3002, Some(DockerRuntime::Desktop), None),
+                row(3003, None, None),
+            ],
+            ..Snapshot::default()
+        };
+        let menu = MenuSnapshot::from(&snapshot);
+        assert_eq!(menu.development_count, 4);
+        assert_eq!(menu.no_project.len(), 1);
+        assert_eq!(menu.no_project[0].port, 3003);
+        assert_eq!(menu.docker_groups.len(), 3);
+        assert_eq!(menu.docker_groups[0].compose_project, None);
+        assert_eq!(menu.docker_groups[0].rows[0].port, 3002);
+        assert_eq!(menu.docker_groups[1].rows[0].port, 3000);
+        assert_eq!(menu.docker_groups[2].rows[0].port, 3001);
+        assert_ne!(menu.docker_groups[1].id, menu.docker_groups[2].id);
+        let metadata = menu.docker_groups[1].rows[0].container.as_ref().unwrap();
+        assert_eq!(metadata.compose_project.as_deref(), Some("my-app"));
+        assert_eq!(metadata.name, "my-app-db-1");
+        assert_eq!(metadata.image.as_deref(), Some("example.test/db:dev"));
+    }
 
     #[test]
     fn builds_urls_only_for_loopback_endpoints() {

@@ -176,6 +176,9 @@ impl PorteroSession {
     /// cannot be signaled by this app.
     pub fn stop_listener(&self, id: &str) -> Result<(), ActionError> {
         let row = self.row(id)?;
+        if row.docker_forwarder {
+            return Err(ActionError::Denied);
+        }
         let target = ProcessId {
             pid: row.process_id.pid,
             start: row.process_id.start,
@@ -212,6 +215,7 @@ impl PorteroSession {
             .projects
             .iter()
             .flat_map(|group| &group.rows)
+            .chain(snapshot.docker_groups.iter().flat_map(|group| &group.rows))
             .chain(&snapshot.no_project)
             .chain(&snapshot.system)
             .find(|row| row.id == id)
@@ -238,7 +242,7 @@ fn worker(
     shutdown: oneshot::Receiver<()>,
     init: impl FnOnce(&Handle, PollingPreferences) -> Result<Daemon, SourceError>,
 ) {
-    let Ok(runtime) = Builder::new_current_thread().enable_time().build() else {
+    let Ok(runtime) = Builder::new_current_thread().enable_all().build() else {
         publish_failure(observer, state);
         return;
     };
@@ -363,6 +367,7 @@ mod tests {
                     process: None,
                     category: Category::Development,
                     http: None,
+                    container: None,
                 }],
                 ..Snapshot::default()
             });

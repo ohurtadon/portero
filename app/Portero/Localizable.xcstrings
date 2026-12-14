@@ -205,6 +205,18 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay puertos en escucha." } }
       }
     },
+    "group.docker-desktop" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Docker Desktop" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Docker Desktop" } }
+      }
+    },
+    "group.orbstack" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "OrbStack" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "OrbStack" } }
+      }
+    },
     "group.no-project" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "No project" } },

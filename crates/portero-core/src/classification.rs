@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use crate::docker_runtime;
 use crate::model::{Category, ProcessInfo, Project};
 
 /// Classifies a listener from its owning process and resolved project, if known.
@@ -24,6 +25,7 @@ pub fn classify_process(
     }
 
     if project.is_some()
+        || docker_runtime(&process.name, executable).is_some()
         || is_development_name(&process.name)
         || executable.is_some_and(is_development_executable)
     {
@@ -51,19 +53,7 @@ fn is_development_executable(path: &Path) -> bool {
 }
 
 fn is_development_name(name: &str) -> bool {
-    const KNOWN_NAMES: &[&str] = &[
-        "node",
-        "bun",
-        "deno",
-        "python",
-        "ruby",
-        "java",
-        "dotnet",
-        // Port holders for Docker Desktop and OrbStack.
-        "com.docker.backend",
-        "vpnkit",
-        "orbstack",
-    ];
+    const KNOWN_NAMES: &[&str] = &["node", "bun", "deno", "python", "ruby", "java", "dotnet"];
     let lowercase = name.to_ascii_lowercase();
     let name = lowercase.strip_suffix(".exe").unwrap_or(&lowercase);
     KNOWN_NAMES.contains(&name)

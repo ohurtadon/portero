@@ -9,13 +9,14 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/ohurtadon/portero"
 
 [workspace.dependencies]
+bollard = { version = "0.21.1", default-features = false, features = ["pipe"] }
 listeners = "0.6.1"
 scraper = { version = "0.29", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 thiserror = "2"
-tokio = { version = "1.54", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1.54", features = ["macros", "net", "rt", "sync", "time"] }
 uniffi = "0.33"
 ureq = { version = "3.6", default-features = false }
 url = "2.5"

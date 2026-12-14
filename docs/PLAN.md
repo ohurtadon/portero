@@ -94,7 +94,7 @@ Goal: the app replaces running `portero ls` by hand.
 
 ### M2.4 PR · Docker listener enrichment
 
-- [ ] Docker enrichment with `bollard`: match published ports to containers, container name, image, compose project; group with the repository when the compose working directory is inside it. Graceful when Docker is not running. Verify the grouped result through the menu bar.
+- [x] Docker enrichment with `bollard`: match published TCP ports to containers and show the container name and image. Group by repository when the Compose working directory is inside it, or by engine and Compose project otherwise. Preserve host listeners when Docker is unavailable. Test repository grouping and the menu model.
 
 **Done when**: on the owner's machine, the menu bar shows every dev server of a real multi-project setup correctly grouped (Docker containers included), and stopping one from the app works.
 

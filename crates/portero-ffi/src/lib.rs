@@ -4,7 +4,8 @@ mod model;
 mod session;
 
 pub use model::{
-    ListenerEvent, ListenerEventKind, MenuGroup, MenuProcessId, MenuSnapshot, MenuState, PortRow,
+    ListenerEvent, ListenerEventKind, MenuContainer, MenuDockerGroup, MenuDockerRuntime, MenuGroup,
+    MenuProcessId, MenuSnapshot, MenuState, PortRow,
 };
 pub use session::{
     ActionError, MenuPreferences, PorteroObserver, PorteroSession, StartError, start_daemon,

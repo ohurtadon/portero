@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use portero_core::{
-    HttpProbe, LoopbackHttpProbe, Snapshot, SnapshotOptions, SourceError, SystemPortSource,
-    snapshot,
+    HttpProbe, LoopbackHttpProbe, PortSource, Snapshot, SnapshotOptions, SourceError,
+    SystemPortSource, snapshot_from_scan,
 };
 use tokio::runtime::Handle;
 use tokio::sync::{broadcast, watch};
@@ -71,7 +71,7 @@ pub struct Daemon {
 impl Daemon {
     /// Starts polling the local system. Enable HTTP probing to enrich eligible development ports.
     ///
-    /// The runtime must have a time driver enabled.
+    /// The runtime must have time and I/O drivers enabled.
     ///
     /// # Errors
     /// Returns an error if the system port source cannot be initialized.
@@ -85,15 +85,21 @@ impl Daemon {
             runtime,
             preferences,
             move |preferences| {
-                snapshot(
-                    &mut source,
+                let scan = source.scan()?;
+                #[cfg(unix)]
+                let bindings = Handle::current().block_on(crate::docker::bindings_for_scan(&scan));
+                #[cfg(not(unix))]
+                let bindings = [];
+                Ok(snapshot_from_scan(
+                    &scan,
                     SnapshotOptions {
                         http_probe: preferences.probe_http.then_some(&probe as &dyn HttpProbe),
                         ignored_ports: &preferences.ignored_ports,
                         ignored_processes: &preferences.ignored_processes,
                         ..SnapshotOptions::default()
                     },
-                )
+                    &bindings,
+                ))
             },
         ))
     }
