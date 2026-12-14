@@ -33,6 +33,8 @@ Developers juggling several projects end up with a pile of local servers and no 
 
 **Menu bar icon** showing the number of development services listening. It changes color when something is wrong (a manifest service went down, or a port conflict).
 
+**Opening the app again** (Spotlight, Finder, `open`) shows a regular window with the same content as the popover, including the settings button. macOS hides menu bar items that do not fit (a crowded menu bar when the frontmost app has many menus, or the notch), and the app has no Dock icon, so without this the app could become unreachable. A normal launch does not open the window.
+
 **Popover** (on click):
 
 ```text
@@ -91,7 +93,7 @@ Portero                                   12 ports   ⚙︎
 
 ### Swift app (`app/`)
 
-A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as a static XCFramework for Apple silicon and Intel. `LSUIElement` keeps it out of the Dock. The popover renders live snapshots and observes its native window to update the daemon's polling cadence. Swift dispatches callbacks to the main actor. UniFFI resolves local browser URLs and working directories for the current listener. Swift opens a browser, selects the folder in Finder or passes the directory to Terminal through AppKit. The app runs the synchronous stop call off the main actor. Process arguments are omitted from the menu records.
+A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as a static XCFramework for Apple silicon and Intel. `LSUIElement` keeps it out of the Dock. The popover and the reopen window render live snapshots and observe their native windows to update the daemon's polling cadence; the list counts as visible while either is on screen. Swift dispatches callbacks to the main actor. UniFFI resolves local browser URLs and working directories for the current listener. Swift opens a browser, selects the folder in Finder or passes the directory to Terminal through AppKit. The app runs the synchronous stop call off the main actor. Process arguments are omitted from the menu records.
 
 ### Who runs the daemon
 

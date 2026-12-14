@@ -16,6 +16,9 @@ final class MenuModel {
     private(set) var manifestReview: ManifestReview?
     private(set) var approvingManifest = false
     private(set) var popoverOpen = false
+    private var visibleSurfaces: Set<Surface> = []
+
+    enum Surface { case popover, window }
     private(set) var actingServices: Set<[String]> = []
     private(set) var stopping: Set<UInt32> = []
     @ObservationIgnored private var session: PorteroSession?
@@ -57,7 +60,11 @@ final class MenuModel {
         }
     }
 
-    func setPopoverOpen(_ open: Bool) {
+    /// Tracks each place the list is shown (the menu bar popover and the main window), so that
+    /// closing one does not report the list as hidden while the other is still on screen.
+    func setSurfaceVisible(_ surface: Surface, _ visible: Bool) {
+        if visible { visibleSurfaces.insert(surface) } else { visibleSurfaces.remove(surface) }
+        let open = !visibleSurfaces.isEmpty
         popoverOpen = open
         session?.setPopoverOpen(open: open)
     }
