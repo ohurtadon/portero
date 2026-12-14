@@ -1,0 +1,17 @@
+{
+  "name": "portero",
+  "owner": {
+    "name": "ohurtadon"
+  },
+  "metadata": {
+    "description": "Plugins for working with Portero, the macOS menu bar app that shows what listens on your machine."
+  },
+  "plugins": [
+    {
+      "name": "portero",
+      "description": "Use Portero from Claude Code: see what listens on the machine, find free ports, label dev servers and run the services of trusted manifests.",
+      "version": "0.1.0",
+      "source": "./plugins/portero"
+    }
+  ]
+}

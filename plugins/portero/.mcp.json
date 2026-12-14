@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "portero": {
+      "command": "portero",
+      "args": ["mcp"]
+    }
+  }
+}

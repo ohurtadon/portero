@@ -142,6 +142,16 @@ Goal: coding agents can ask Portero what is running and add context.
 - [x] Docs: `docs/AGENTS_INTEGRATION.md` explaining how to register Portero in Claude Code, Codex and other MCP clients, and a `portero.json` guide (`docs/MANIFEST.md`).
 - [x] End-to-end test: start a server, annotate it through `portero mcp`, see it in a snapshot, kill the server, see the annotation gone; `service_start` on an untrusted manifest fails with a clear message.
 
+### M4.3 PR · Claude Code plugin (independent)
+
+Independent of M5: it needs no release, only the CLI on the `PATH`.
+
+- [x] Plugin `portero` (`plugins/portero/`): registers `portero mcp` and ships a skill that tells the agent when to use Portero; no hooks, commands or tools of its own.
+- [x] The repository is a plugin marketplace (`.claude-plugin/marketplace.json`); `claude plugin validate` passes for both.
+- [x] Docs: plugin install in `docs/AGENTS_INTEGRATION.md`, with an instructions snippet for clients that have no plugin.
+- [ ] Codex: decide whether it has an equivalent plugin format worth shipping (verify first); until then it uses `codex mcp add` and the snippet.
+- [ ] Mention the plugin install in the README quick start (with M5.2).
+
 **Done when**: from Claude Code, `ports_list` answers, `port_annotate` shows up in the menu bar, an untrusted `service_start` is refused, and annotations disappear with their process.
 
 ## M5 · Release
