@@ -380,6 +380,84 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Aplicar filtros" } }
       }
     },
+    "settings.cli" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Command Line" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Línea de comandos" } }
+      }
+    },
+    "settings.cli-copy" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Copy Command" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Copiar comando" } }
+      }
+    },
+    "settings.cli-error" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The link could not be changed." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudo cambiar el enlace." } }
+      }
+    },
+    "settings.cli-install" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Install the portero Command" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Instalar el comando portero" } }
+      }
+    },
+    "settings.cli-installed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The portero command is installed in /usr/local/bin." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El comando portero está instalado en /usr/local/bin." } }
+      }
+    },
+    "settings.cli-needs-administrator" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Portero cannot write to /usr/local/bin. Run this in Terminal:" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Portero no puede escribir en /usr/local/bin. Ejecuta esto en Terminal:" } }
+      }
+    },
+    "settings.cli-not-installed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The portero command is not installed. Agents and scripts use it to talk to Portero." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El comando portero no está instalado. Los agentes y los scripts lo usan para hablar con Portero." } }
+      }
+    },
+    "settings.cli-occupied" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Another file named portero already exists in /usr/local/bin. Portero will not replace it." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Ya existe otro archivo llamado portero en /usr/local/bin. Portero no lo sustituirá." } }
+      }
+    },
+    "settings.cli-remove" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove the portero Command" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Quitar el comando portero" } }
+      }
+    },
+    "settings.cli-stale" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The portero command points to another copy of Portero." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El comando portero apunta a otra copia de Portero." } }
+      }
+    },
+    "settings.cli-temporary-location" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Move Portero to the Applications folder to install the portero command." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mueve Portero a la carpeta Aplicaciones para instalar el comando portero." } }
+      }
+    },
+    "settings.cli-unavailable" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The portero command is included in the released app. This build does not contain it." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El comando portero viene en la app publicada. Esta compilación no lo incluye." } }
+      }
+    },
+    "settings.cli-update" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Point the portero Command Here" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Apuntar el comando portero a esta copia" } }
+      }
+    },
     "settings.filters" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Filters" } },

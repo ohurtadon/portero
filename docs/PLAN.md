@@ -173,8 +173,9 @@ Goal: anyone can install Portero.
 ### M5.2 PR · Installation and quick start
 
 - [ ] Homebrew cask (own tap first).
-- [ ] CLI install from the app's Settings (symlink to `/usr/local/bin`) and from the cask.
-- [ ] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples.
+- [x] CLI install from the app's Settings: a symlink to `/usr/local/bin/portero` that Settings creates, updates (app moved) and removes, never touching a file or a link that is not Portero's. When the directory is not writable it shows the `sudo` command instead of asking for privileges.
+- [ ] CLI install from the cask (`binary` stanza), with the cask above.
+- [x] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples. Already served from `raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json` (public repository) and used in the design and the manifest guide.
 - [ ] README with screenshots, install instructions and a quick start.
 
 ### M5.3 optional PR · Rust crate publication

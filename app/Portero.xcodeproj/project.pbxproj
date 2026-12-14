@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		21F65B130EE2444DA86EF501 /* ManifestViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21F65B130EE2444DA86EF502 /* ManifestViews.swift */; };
 		1B6AE38B414C462386E2B9E5 /* PreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B6AE38B414C462386E2B9E6 /* PreferencesView.swift */; };
+		1B6AE38B414C462386E2B9E8 /* CommandLineTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B6AE38B414C462386E2B9E7 /* CommandLineTool.swift */; };
 		29DA23B3D5EC369E14D55D0E /* PopoverVisibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71A0F6CCEB746B27084E951E /* PopoverVisibility.swift */; };
 		6102E1891B205E9A347CA7DC /* MenuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87BA9D32DBF172C0DA6CB952 /* MenuModel.swift */; };
 		83A3DDFA9AA3E74F02E9EB55 /* PorteroApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA0C692E62A08419BB14B3C1 /* PorteroApp.swift */; };
@@ -22,6 +23,7 @@
 /* Begin PBXFileReference section */
 		21F65B130EE2444DA86EF502 /* ManifestViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManifestViews.swift; sourceTree = "<group>"; };
 		1B6AE38B414C462386E2B9E6 /* PreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferencesView.swift; sourceTree = "<group>"; };
+		1B6AE38B414C462386E2B9E7 /* CommandLineTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CommandLineTool.swift; sourceTree = "<group>"; };
 		16950A71362E5D820A3F0A98 /* MenuPopover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuPopover.swift; sourceTree = "<group>"; };
 		197BC0EA4B6524731EA72930 /* portero_ffi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = portero_ffi.swift; sourceTree = "<group>"; };
 		4DFB2623C12515C1FF9F8591 /* Portero.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Portero.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -90,6 +92,7 @@
 				71A0F6CCEB746B27084E951E /* PopoverVisibility.swift */,
 				DA0C692E62A08419BB14B3C1 /* PorteroApp.swift */,
 				1B6AE38B414C462386E2B9E6 /* PreferencesView.swift */,
+				1B6AE38B414C462386E2B9E7 /* CommandLineTool.swift */,
 			);
 			path = Portero;
 			sourceTree = "<group>";
@@ -170,6 +173,7 @@
 				29DA23B3D5EC369E14D55D0E /* PopoverVisibility.swift in Sources */,
 				83A3DDFA9AA3E74F02E9EB55 /* PorteroApp.swift in Sources */,
 				1B6AE38B414C462386E2B9E5 /* PreferencesView.swift in Sources */,
+				1B6AE38B414C462386E2B9E8 /* CommandLineTool.swift in Sources */,
 				D0BBD7EC10FD3AD9E72B4830 /* portero_ffi.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
