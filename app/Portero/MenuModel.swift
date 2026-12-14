@@ -15,8 +15,7 @@ final class MenuModel {
     private(set) var actionMessage: String?
     private(set) var manifestReview: ManifestReview?
     private(set) var approvingManifest = false
-    private(set) var popoverOpen = false
-    private var visibleSurfaces: Set<Surface> = []
+    private(set) var visibleSurfaces: Set<Surface> = []
 
     enum Surface { case popover, window }
     private(set) var actingServices: Set<[String]> = []
@@ -64,9 +63,11 @@ final class MenuModel {
     /// closing one does not report the list as hidden while the other is still on screen.
     func setSurfaceVisible(_ surface: Surface, _ visible: Bool) {
         if visible { visibleSurfaces.insert(surface) } else { visibleSurfaces.remove(surface) }
-        let open = !visibleSurfaces.isEmpty
-        popoverOpen = open
-        session?.setPopoverOpen(open: open)
+        session?.setPopoverOpen(open: !visibleSurfaces.isEmpty)
+    }
+
+    func isVisible(_ surface: Surface) -> Bool {
+        visibleSurfaces.contains(surface)
     }
 
     func stageManifestReview(root: String, revision: String) async -> Bool {

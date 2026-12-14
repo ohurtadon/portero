@@ -288,6 +288,7 @@ private struct PanelSecretValue: View {
     let id: String
     let model: MenuModel
     let reveal: @MainActor (String) async -> String?
+    @Environment(\.menuSurface) private var surface
     @State private var value: String?
     @State private var request: Task<Void, Never>?
 
@@ -314,8 +315,10 @@ private struct PanelSecretValue: View {
             request?.cancel()
             value = nil
         }
-        .onChange(of: model.popoverOpen) {
-            if !model.popoverOpen {
+        // Per surface, not combined: dismissing the popover must hide its revealed values even
+        // while the window is still open, because MenuBarExtra keeps dismissed content mounted.
+        .onChange(of: model.isVisible(surface)) {
+            if !model.isVisible(surface) {
                 request?.cancel()
                 value = nil
             }

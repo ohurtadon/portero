@@ -197,6 +197,18 @@ struct MenuPopover: View {
     }
 }
 
+private struct MenuSurfaceKey: EnvironmentKey {
+    static let defaultValue = MenuModel.Surface.popover
+}
+
+extension EnvironmentValues {
+    /// Which surface (menu bar popover or main window) the view is shown in.
+    var menuSurface: MenuModel.Surface {
+        get { self[MenuSurfaceKey.self] }
+        set { self[MenuSurfaceKey.self] = newValue }
+    }
+}
+
 private struct ListHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }

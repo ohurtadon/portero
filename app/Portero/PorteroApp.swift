@@ -58,6 +58,7 @@ final class MainWindow {
         guard let model else { return }
         if window == nil {
             let content = MenuPopover(model: model)
+                .environment(\.menuSurface, .window)
                 .background(PopoverVisibility { [weak model] in model?.setSurfaceVisible(.window, $0) })
             let window = NSWindow(contentViewController: NSHostingController(rootView: content))
             window.title = String(localized: "menu.title")
