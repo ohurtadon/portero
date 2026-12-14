@@ -189,6 +189,49 @@ struct PanelBlockView: View {
 }
 
 /// Agent annotations on a listener, labeled with their origin.
+/// The Start or Restart button of a port row, acting on the manifest service that declares the
+/// port. It is disabled, not hidden, while the manifest is not approved, and it keeps its width
+/// when there is nothing to offer so the columns of the rows line up.
+struct ServiceRowAction: View {
+    let root: String
+    let manifest: ManifestView
+    let service: ManifestService?
+    /// The row is a favorite that is not listening.
+    let closed: Bool
+    let model: MenuModel
+
+    var body: some View {
+        if let service, let action = action(for: service) {
+            let busy = service.state == .busy || model.actingServices.contains([root, service.id])
+            let approved = manifest.status == .trusted && manifest.revision != nil
+            Button {
+                guard approved, let revision = manifest.revision else { return }
+                Task { await model.actOnService(root: root, service: service, revision: revision, action: action) }
+            } label: {
+                Image(systemName: action == .start ? "play.fill" : "arrow.clockwise")
+            }
+            .buttonStyle(.borderless)
+            .disabled(busy || model.state.scanFailed || !approved)
+            .help(approved ? Text(action == .start ? "manifest.start" : "service.restart") : Text("manifest.untrusted"))
+            .accessibilityLabel(Text(action == .start ? "manifest.start" : "service.restart"))
+        } else {
+            placeholder
+        }
+    }
+
+    private var placeholder: some View {
+        Image(systemName: "arrow.clockwise").padding(.horizontal, 1).hidden().accessibilityHidden(true)
+    }
+
+    /// A stopped service is started. One that is up is restarted when its row asks for it: a closed
+    /// port of a service that is still partly up, or a live port of a service Portero can stop.
+    private func action(for service: ManifestService) -> ServiceAction? {
+        if service.state == .stopped { return closed ? .start : nil }
+        if service.state == .busy { return closed ? .start : nil }
+        return service.canStop ? .restart : nil
+    }
+}
+
 struct AnnotationList: View {
     let annotations: [MenuAnnotation]
     let model: MenuModel

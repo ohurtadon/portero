@@ -94,7 +94,7 @@ struct MenuPopover: View {
                                 if let manifest = group.manifest {
                                     ManifestSection(root: group.root, manifest: manifest, model: model)
                                 }
-                                rows(group.rows, scope: group.scope, project: group.name)
+                                rows(group.rows, scope: group.scope, project: group.name, root: group.root, manifest: group.manifest)
                             }
                             .help(Text(verbatim: group.root))
                         }
@@ -203,14 +203,22 @@ struct MenuPopover: View {
             .padding(20)
     }
 
-    private func rows(_ entries: [PortRow], scope: String?, project: String) -> some View {
+    private func rows(
+        _ entries: [PortRow], scope: String?, project: String, root: String? = nil, manifest: ManifestView? = nil
+    ) -> some View {
         VStack(spacing: 0) {
             ForEach(scope.map { visible(entries, scope: $0) } ?? entries, id: \.id) { row in
                 VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
-                    ListenerRow(row: row)
+                    ListenerRow(row: row, name: model.displayName(row, manifest: manifest))
+                    if let root, let manifest {
+                        ServiceRowAction(
+                            root: root, manifest: manifest, service: model.service(on: row.port, in: manifest),
+                            closed: false, model: model
+                        )
+                    }
                     if let scope {
-                        let name = row.container?.name ?? row.processName
+                        let name = model.displayName(row, manifest: manifest)
                         FavoriteButton(isFavorite: model.isFavorite(scope: scope, port: row.port)) { on in
                             model.setFavorite(
                                 FavoritePort(
@@ -253,7 +261,13 @@ struct MenuPopover: View {
             if let scope {
                 ForEach(closed(scope), id: \.port) { favorite in
                     HStack(spacing: 8) {
-                        ClosedFavoriteRow(favorite: favorite)
+                        let service = model.service(on: favorite.port, in: manifest)
+                        ClosedFavoriteRow(favorite: favorite, name: service?.name ?? favorite.label)
+                        if let root, let manifest {
+                            ServiceRowAction(
+                                root: root, manifest: manifest, service: service, closed: true, model: model
+                            )
+                        }
                         FavoriteButton(isFavorite: true) { on in model.setFavorite(favorite, on: on) }
                         // Same width as the menu button of a live row, so the columns line up.
                         Image(systemName: "ellipsis.circle").padding(.horizontal, 3).hidden()
@@ -283,6 +297,8 @@ private struct ListHeightKey: PreferenceKey {
 
 private struct ListenerRow: View {
     let row: PortRow
+    /// Name to show, chosen by the model (see `MenuModel.displayName`).
+    let name: String?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -290,8 +306,9 @@ private struct ListenerRow: View {
                 .font(.system(.callout, design: .monospaced).weight(.medium))
                 .frame(width: 54, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                if let name = row.container?.name ?? row.processName {
+                if let name {
                     Text(verbatim: name)
+                        .help(Text(verbatim: row.processName ?? name))
                 } else {
                     Text("row.unknown-process")
                 }
@@ -348,6 +365,7 @@ private struct FavoriteButton: View {
 /// A favorite that is not listening: dimmed, with a "Closed" status in place of the HTTP one.
 private struct ClosedFavoriteRow: View {
     let favorite: FavoritePort
+    let name: String?
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -355,8 +373,8 @@ private struct ClosedFavoriteRow: View {
                 .font(.system(.callout, design: .monospaced).weight(.medium))
                 .frame(width: 54, alignment: .leading)
             Group {
-                if let label = favorite.label {
-                    Text(verbatim: label)
+                if let name {
+                    Text(verbatim: name)
                 } else {
                     Text("row.unknown-process")
                 }

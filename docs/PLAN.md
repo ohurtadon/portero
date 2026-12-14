@@ -126,6 +126,7 @@ Goal: projects declare their services, and the user can start them safely.
 
 - [x] Start/stop/restart for trusted `process` and `stack` services, no shell, own process group, logs at `~/Library/Logs/Portero/<project>/<id>.log` with a header per launch and rotation at 5 MiB; `requires` and `requires_app` checks.
 - [x] Add service actions in the app, including "Start" for stopped services and "Partial" for stacks. Disable actions while a manifest is untrusted or its commands need approval again.
+- [x] Port rows carry the service actions (Start on a closed favorite, Restart on a listening port) and are named after the manifest service or the agent's annotation instead of the process name.
 - [x] Log viewer for launched services.
 
 **Done when**: a multi-service project can be brought up and down entirely from the menu bar; editing a command in its `portero.json` disables its actions until trusted again.
