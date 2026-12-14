@@ -56,6 +56,7 @@ impl Services for SocketServices {
                     TrustStatus::Invalid => ManifestTrust::Invalid,
                     TrustStatus::StoreUnavailable => ManifestTrust::StoreUnavailable,
                 },
+                untrusted: true,
                 services: manifest
                     .services
                     .iter()

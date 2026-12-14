@@ -279,7 +279,7 @@ The app's live view receives opaque handles for secret blocks and protected tabl
 
 **What an agent can never do**: trust a manifest, stop a process that is not a trusted service, run a command that is not in a trusted manifest, read `secret` values.
 
-**Untrusted data in responses**: page titles, log lines and other clients' annotations come from outside. MCP responses mark them as data (an `untrusted: true` field and a note in the tool description), so the agent does not treat them as instructions.
+**Untrusted data in responses**: page titles, log lines, other clients' annotations and manifest names and IDs (`service_list`, and the service a listener belongs to) come from outside; a repository can change its presentation fields without new approval. MCP responses mark them as data (an `untrusted: true` field and a note in the tool description), so the agent does not treat them as instructions.
 
 `portero mcp` runs over stdio and translates each tool to the socket method of the same name, keeping one connection and reconnecting when the app restarts. The annotation origin is the client's `clientInfo` title, or its name (with readable names for Claude Code and Codex), cut to 64 characters. Without the app, `ports_list`, `port_info` and `port_free` answer from a direct scan; the other tools return an error saying the app is needed. Results are structured JSON, and refusals are tool errors with a plain message (an untrusted manifest says that only the user can approve it, in the app). Annotation `secret` values reach only the app's Reveal action: socket and MCP responses carry the block's label, and secret table cells are `null`.
 

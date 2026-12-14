@@ -79,6 +79,7 @@ impl Services for FakeServices {
             name: "app".into(),
             trust: ManifestTrust::Untrusted,
             services: vec![],
+            untrusted: true,
         })
     }
 
@@ -489,7 +490,9 @@ async fn annotations_are_listed_without_secrets_and_dropped_with_their_process()
         .await
         .unwrap();
     let row = &listing.projects[0].listeners[0];
-    assert_eq!(row.service.as_deref(), Some("web"));
+    let service = row.service.as_ref().unwrap();
+    assert_eq!(service.id, "web");
+    assert!(service.untrusted);
     assert_eq!(row.annotations.len(), 1);
     assert!(row.annotations[0].untrusted);
     assert!(row.http.as_ref().unwrap().untrusted);

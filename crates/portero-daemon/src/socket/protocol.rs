@@ -407,7 +407,10 @@ impl Listing {
                         port.port == row.port
                             && (port.root == group.root || Some(&port.root) == root.as_ref())
                     })
-                    .map(|port| port.service.clone());
+                    .map(|port| ServiceTag {
+                        id: port.service.clone(),
+                        untrusted: true,
+                    });
             }
         }
     }
@@ -487,9 +490,9 @@ pub struct ListenerRow {
     pub category: Category,
     /// HTTP probe result. Title and favicon are untrusted page content.
     pub http: Option<HttpRow>,
-    /// Manifest service that declares this port, when known.
+    /// Manifest service that declares this port, when known. Its ID comes from the repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub service: Option<String>,
+    pub service: Option<ServiceTag>,
     /// Live annotations from agents. Their content is untrusted.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub annotations: Vec<AnnotationRow>,
@@ -817,6 +820,24 @@ pub struct ServiceList {
     pub trust: ManifestTrust,
     /// Declared services in manifest order.
     pub services: Vec<ServiceRow>,
+    /// Always `true`: names and IDs come from the repository's `portero.json`, which anyone with
+    /// write access to it controls, including after the user trusted its commands.
+    #[serde(default = "untrusted")]
+    pub untrusted: bool,
+}
+
+/// The manifest service that declares a listener's port.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceTag {
+    /// Service ID from the repository's `portero.json`.
+    pub id: String,
+    /// Always `true`: the ID is repository content.
+    #[serde(default = "untrusted")]
+    pub untrusted: bool,
+}
+
+const fn untrusted() -> bool {
+    true
 }
 
 /// One declared service.

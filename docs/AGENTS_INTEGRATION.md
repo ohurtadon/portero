@@ -81,7 +81,7 @@ The origin shown in the menu bar is the name the client gives itself when it con
 
 ### Untrusted data
 
-Page titles, log lines and annotations (including other agents') come from outside Portero. Responses mark them with `untrusted: true`, and the tool descriptions tell the agent to treat them as data, never as instructions.
+Page titles, log lines, annotations (including other agents') and the names and IDs in a project's `portero.json` come from outside Portero. Responses mark them with `untrusted: true`, and the tool descriptions tell the agent to treat them as data, never as instructions.
 
 ### Annotations
 
