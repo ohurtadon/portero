@@ -9,7 +9,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 | M0 · Repository bootstrap | In progress |
 | M1 · Core and CLI (design v0) | Complete |
 | M2 · Menu bar app (design v1) | In progress |
-| M3 · Manifest and trust (design v2) | Not started |
+| M3 · Manifest and trust (design v2) | In progress |
 | M4 · Agents: socket and MCP (design v3) | Not started |
 | M5 · Release | Not started |
 
@@ -104,9 +104,9 @@ Goal: projects declare their services, and the user can start them safely.
 
 ### M3.1 PR · Manifest format, validation, and trust hash
 
-- [ ] Rust types for `portero.json` (design, section 5.1) and the JSON Schema generated from them (for example with `schemars`), committed as `schema/portero.schema.json` and checked in CI to match the types.
-- [ ] Validation with clear errors (path, line if possible): unknown keys, duplicate ids, `cwd` escaping the repository (`..`, symlinks), empty `start`, a service or component `url` that is not `http`/`https`.
-- [ ] Trust hash: SHA-256 over the normalized executable part (`id`, `cwd`, `start`, `stop`, `env`, `kind`). Tests: the hash changes with commands and not with names, URLs or panels.
+- [x] Rust types for `portero.json` (design, section 5.1) and a derived JSON Schema in `schema/portero.schema.json` with a CI freshness test.
+- [x] Validation with field paths and JSON decoding positions for unknown keys, duplicate IDs, commands, repository-contained working directories and HTTP/HTTPS URLs.
+- [x] Trust hash: SHA-256 over the normalized executable fields (`id`, `cwd`, `start`, `stop`, `env`, `kind`). Tests distinguish execution changes from presentation edits.
 
 ### M3.2 PR · Manifest discovery and trust in the app
 

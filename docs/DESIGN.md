@@ -162,11 +162,11 @@ Manifest keys, MCP tool names, socket methods and code are in English (decision 
 
 ### 5.1 The `portero.json` manifest
 
-At the repository root, versioned in git. A JSON Schema is published so editors and agents can validate it.
+At the repository root, versioned in git. The [JSON Schema](../schema/portero.schema.json) is generated from the Rust types and checked by the workspace tests. Regenerate it with `cargo run --quiet -p portero-manifest --bin generate-manifest-schema > schema/portero.schema.json`.
 
 ```json
 {
-  "$schema": "https://…/portero.schema.json",
+  "$schema": "https://raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json",
   "version": 1,
   "project": { "name": "My App" },
   "services": [
@@ -205,12 +205,15 @@ At the repository root, versioned in git. A JSON Schema is published so editors 
 ```
 
 - `kind`: `process` (a server that keeps running; Portero launches it and keeps its log) or `stack` (a command that brings something up and exits, with its `stop`).
-- `start`/`stop` are arrays: **they never go through a shell**.
+- The version is `1`. Service IDs and panel IDs are unique in their respective lists. Component IDs are unique within a stack.
+- `start` and optional `stop` each begin with an executable followed by its arguments. Portero launches these arrays directly.
+- `cwd` is relative to the repository root and defaults to `.`. Each resolved directory stays inside the repository, including when a path contains parent components or symlinks.
 - `url` (of a service or a component) must be `http` or `https`; any other scheme is rejected when the manifest is validated, since an untrusted manifest's links can still be opened.
 - Optional `env` (string pairs). Values are never shown in the interface.
 - `requires` (other service `id`s) and `requires_app` (warn when Docker is not running, instead of launching).
 - A manifest service **claims a port only if the listening process lives inside the repository** (or is a container of its compose project). A 3000 from another repository is never confused with it.
-- `panels`: fixed blocks (section 5.3), inline or in a separate file in the repository.
+- `panels`: supply either a `blocks` array or a repository-relative `source` file (section 5.3). Portero checks the source path during validation and resolves it again before reading a generated file.
+- Validation reports a field path and, for JSON decoding errors, the line and column. Diagnostics describe invalid inputs without reproducing their values.
 
 ### 5.2 Live annotations
 
@@ -240,12 +243,12 @@ The interface **only renders typed blocks**; no HTML, no Markdown with arbitrary
 
 | `type` | Content |
 |---|---|
-| `text` | Plain text paragraph (2,000 characters max). |
-| `kv` | Key-value pairs. |
-| `table` | `columns` and text `rows` (200 rows max). |
+| `text` | Plain-text `text` paragraph (2,000 characters max). |
+| `kv` | `items` array of two-string key-value pairs. |
+| `table` | `columns` and text `rows` (200 rows max). Each row has one cell per column. |
 | `link` | `label` and `url` (`http`/`https`; `localhost` links are highlighted, external ones show their domain). |
-| `badge` | Short text with an `info`, `ok`, `warn` or `error` tone. |
-| `secret` | Hidden value; revealed with a click and copyable. Never written to logs. |
+| `badge` | Short `text` and a `tone` of `info`, `ok`, `warn` or `error`. |
+| `secret` | Display `label` and a hidden `value` that the user can reveal or copy. |
 
 In a table, columns can be declared secret (`"secret_columns": ["PIN"]`).
 
@@ -271,10 +274,10 @@ In a table, columns can be declared secret (`"secret_columns": ["PIN"]`).
 The main risk: an agent under prompt injection, or a third-party repository you cloned, adds a malicious `start` command. Rules:
 
 1. **Reading and annotating are free; running requires approval.** A manifest's information is always shown; its "Start" buttons stay disabled until the user trusts it in the app.
-2. **Trust is bound to content.** Portero stores the SHA-256 of the normalized executable part (`id`, `cwd`, `start`, `stop`, `env` and `kind` of each service), together with the repository path. If a command changes, it asks again and shows the diff. Changing names, URLs or panels does not invalidate trust.
+2. **Trust is bound to content.** Portero stores the SHA-256 of the normalized executable part (`id`, `cwd`, `start`, `stop`, `env` and `kind` of each service), together with the canonical repository path. The digest uses a versioned prefix and compact JSON. Services are sorted by ID, environment keys are sorted, argument order is preserved, and working directories are canonicalized and encoded relative to the repository. A change to these executable fields requires approval again. Presentation fields such as names, URLs and panels are outside the digest.
 3. **Only the user grants trust**, in the app's interface. Neither the CLI nor MCP has an operation to grant it.
 4. Trust records live in `~/Library/Application Support/Portero/trust.json` (`0600`).
-5. When launching: `cwd` must resolve **inside** the repository (no `..` escaping, no symlinks pointing outside), the executable is resolved from the user's `PATH`, and there is no shell.
+5. Before launching, revalidate the manifest and its working directory, compare the current hash with the repository's trust record, then resolve the executable from the user's `PATH` and start it directly.
 
 This is the model of `direnv allow` and VS Code's Workspace Trust.
 

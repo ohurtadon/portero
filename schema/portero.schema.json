@@ -1,0 +1,473 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Manifest",
+  "description": "Version 1 of the repository's `portero.json` file.",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "Optional editor schema reference.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "panels": {
+      "description": "Optional fixed panels in display order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Panel"
+      }
+    },
+    "project": {
+      "description": "Optional project display metadata.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Project"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "services": {
+      "description": "Services in display order.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Service"
+      }
+    },
+    "version": {
+      "description": "Manifest format version.",
+      "type": "integer",
+      "format": "uint64",
+      "maximum": 1,
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "services"
+  ],
+  "$defs": {
+    "BadgeTone": {
+      "description": "Presentation tone of a status badge.",
+      "oneOf": [
+        {
+          "description": "Informational.",
+          "type": "string",
+          "const": "info"
+        },
+        {
+          "description": "Successful.",
+          "type": "string",
+          "const": "ok"
+        },
+        {
+          "description": "Warning.",
+          "type": "string",
+          "const": "warn"
+        },
+        {
+          "description": "Error.",
+          "type": "string",
+          "const": "error"
+        }
+      ]
+    },
+    "Block": {
+      "description": "Typed display content. Secret blocks and table cells may contain sensitive data.",
+      "oneOf": [
+        {
+          "description": "A plain-text paragraph.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "description": "Text to display.",
+              "type": "string",
+              "maxLength": 2000
+            },
+            "type": {
+              "type": "string",
+              "const": "text"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "text"
+          ]
+        },
+        {
+          "description": "Ordered key-value pairs.",
+          "type": "object",
+          "properties": {
+            "items": {
+              "description": "A key and a value per item.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "minItems": 2
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "kv"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "items"
+          ]
+        },
+        {
+          "description": "Text rows with named columns.",
+          "type": "object",
+          "properties": {
+            "columns": {
+              "description": "Column headings in order.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "rows": {
+              "description": "Cells in column order, one array per row.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "maxItems": 200
+            },
+            "secret_columns": {
+              "description": "Column headings whose cells are secret.",
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "table"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "columns",
+            "rows"
+          ]
+        },
+        {
+          "description": "A labeled HTTP or HTTPS link.",
+          "type": "object",
+          "properties": {
+            "label": {
+              "description": "Display label.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "link"
+            },
+            "url": {
+              "description": "Link target.",
+              "type": "string",
+              "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "label",
+            "url"
+          ]
+        },
+        {
+          "description": "A status badge.",
+          "type": "object",
+          "properties": {
+            "text": {
+              "description": "Short text.",
+              "type": "string"
+            },
+            "tone": {
+              "description": "Semantic status.",
+              "$ref": "#/$defs/BadgeTone"
+            },
+            "type": {
+              "type": "string",
+              "const": "badge"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "text",
+            "tone"
+          ]
+        },
+        {
+          "description": "A value hidden until the user reveals it.",
+          "type": "object",
+          "properties": {
+            "label": {
+              "description": "Display label.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "secret"
+            },
+            "value": {
+              "description": "Sensitive value.",
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "label",
+            "value"
+          ]
+        }
+      ]
+    },
+    "Environment": {
+      "description": "Environment overrides with keys in a deterministic order.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "Panel": {
+      "description": "A fixed panel whose blocks are inline or stored in a separate file.",
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "description": "Inline blocks, in display order.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/Block"
+          }
+        },
+        "id": {
+          "description": "ID unique among this manifest's panels.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "source": {
+          "description": "Repository-relative file containing blocks.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "title": {
+          "description": "Section title.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "blocks": {
+              "type": "array"
+            }
+          },
+          "required": [
+            "blocks"
+          ]
+        },
+        {
+          "properties": {
+            "source": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "source"
+          ]
+        }
+      ],
+      "required": [
+        "id",
+        "title"
+      ]
+    },
+    "Project": {
+      "description": "Project display metadata.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Display name for the repository.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "Service": {
+      "description": "One declared service, which may contain sensitive execution data.",
+      "type": "object",
+      "properties": {
+        "components": {
+          "description": "Listeners declared by a stack.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ServiceComponent"
+          }
+        },
+        "cwd": {
+          "description": "Repository-relative working directory. Defaults to the repository root.",
+          "type": "string",
+          "default": ".",
+          "minLength": 1
+        },
+        "env": {
+          "description": "Optional environment overrides.",
+          "$ref": "#/$defs/Environment"
+        },
+        "id": {
+          "description": "ID unique among this manifest's services.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "kind": {
+          "description": "Lifecycle model.",
+          "$ref": "#/$defs/ServiceKind"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "port": {
+          "description": "Expected listening port, when specified.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "requires": {
+          "description": "IDs of required services.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "requires_app": {
+          "description": "Name of a required application.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "start": {
+          "description": "Executable followed by its arguments.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "stop": {
+          "description": "Optional stop executable followed by its arguments.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "url": {
+          "description": "Optional HTTP or HTTPS link.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "start"
+      ]
+    },
+    "ServiceComponent": {
+      "description": "One expected listener in a stack.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "description": "ID unique within the stack.",
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "port": {
+          "description": "Expected listening port.",
+          "type": "integer",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 1
+        },
+        "url": {
+          "description": "Optional HTTP or HTTPS link.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "port"
+      ]
+    },
+    "ServiceKind": {
+      "description": "Execution model declared by the service.",
+      "oneOf": [
+        {
+          "description": "A process that keeps running.",
+          "type": "string",
+          "const": "process"
+        },
+        {
+          "description": "A command that brings up a group of components and exits.",
+          "type": "string",
+          "const": "stack"
+        }
+      ]
+    }
+  }
+}
