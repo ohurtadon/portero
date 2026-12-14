@@ -3,8 +3,17 @@ import SwiftUI
 
 struct ManifestSection: View {
     let root: String
+    /// Favorites scope and display name of the project, to mark a service as a favorite.
+    let scope: String
+    let project: String
     let manifest: ManifestView
     let model: MenuModel
+
+    /// Services to list: all of them, or only the favorites when the filter is on.
+    static func visibleServices(_ manifest: ManifestView, scope: String, model: MenuModel) -> [ManifestService] {
+        model.favoritesOnly
+            ? manifest.services.filter { model.hasFavoritePort(service: $0, scope: scope) } : manifest.services
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -31,7 +40,7 @@ struct ManifestSection: View {
                 }
                 .foregroundStyle(.secondary)
             }
-            ForEach(manifest.services, id: \.id) { service in
+            ForEach(Self.visibleServices(manifest, scope: scope, model: model), id: \.id) { service in
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         if let url = service.url {
@@ -41,6 +50,18 @@ struct ManifestSection: View {
                         }
                         Spacer()
                         Text(serviceStatus(service.state)).foregroundStyle(.secondary)
+                        let favorite = model.isFavorite(service: service, scope: scope)
+                        if !service.endpoints.isEmpty {
+                            Button {
+                                model.setFavorite(service: service, scope: scope, project: project, on: !favorite)
+                            } label: {
+                                Image(systemName: favorite ? "star.fill" : "star")
+                                    .foregroundStyle(favorite ? Color.yellow : Color.secondary)
+                            }
+                            .buttonStyle(.borderless)
+                            .help(Text(favorite ? "favorites.remove" : "favorites.add"))
+                            .accessibilityLabel(Text(favorite ? "favorites.remove" : "favorites.add"))
+                        }
                     }
                     ForEach(service.endpoints, id: \.id) { endpoint in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -62,7 +83,7 @@ struct ManifestSection: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            ForEach(manifest.panels, id: \.id) { panel in
+            ForEach(model.favoritesOnly ? [] : manifest.panels, id: \.id) { panel in
                 DisclosureGroup {
                     if panel.unavailable {
                         Text("manifest.panel-unavailable").foregroundStyle(.secondary)
@@ -189,46 +210,33 @@ struct PanelBlockView: View {
 }
 
 /// Agent annotations on a listener, labeled with their origin.
-/// The Start or Restart button of a port row, acting on the manifest service that declares the
+/// The Restart button of a listening port row, acting on the manifest service that declares the
 /// port. It is disabled, not hidden, while the manifest is not approved, and it keeps its width
-/// when there is nothing to offer so the columns of the rows line up.
+/// when there is nothing to offer so the columns of the rows line up. A service that is not up
+/// is started from its own block, which also lists the closed favorites.
 struct ServiceRowAction: View {
     let root: String
     let manifest: ManifestView
     let service: ManifestService?
-    /// The row is a favorite that is not listening.
-    let closed: Bool
     let model: MenuModel
 
     var body: some View {
-        if let service, let action = action(for: service) {
-            let busy = service.state == .busy || model.actingServices.contains([root, service.id])
+        if let service, service.state != .stopped, service.state != .busy, service.canStop {
+            let busy = model.actingServices.contains([root, service.id])
             let approved = manifest.status == .trusted && manifest.revision != nil
             Button {
                 guard approved, let revision = manifest.revision else { return }
-                Task { await model.actOnService(root: root, service: service, revision: revision, action: action) }
+                Task { await model.actOnService(root: root, service: service, revision: revision, action: .restart) }
             } label: {
-                Image(systemName: action == .start ? "play.fill" : "arrow.clockwise")
+                Image(systemName: "arrow.clockwise")
             }
             .buttonStyle(.borderless)
             .disabled(busy || model.state.scanFailed || !approved)
-            .help(approved ? Text(action == .start ? "manifest.start" : "service.restart") : Text("manifest.untrusted"))
-            .accessibilityLabel(Text(action == .start ? "manifest.start" : "service.restart"))
+            .help(approved ? Text("service.restart") : Text("manifest.untrusted"))
+            .accessibilityLabel(Text("service.restart"))
         } else {
-            placeholder
+            Image(systemName: "arrow.clockwise").padding(.horizontal, 1).hidden().accessibilityHidden(true)
         }
-    }
-
-    private var placeholder: some View {
-        Image(systemName: "arrow.clockwise").padding(.horizontal, 1).hidden().accessibilityHidden(true)
-    }
-
-    /// A stopped service is started. One that is up is restarted when its row asks for it: a closed
-    /// port of a service that is still partly up, or a live port of a service Portero can stop.
-    private func action(for service: ManifestService) -> ServiceAction? {
-        if service.state == .stopped { return closed ? .start : nil }
-        if service.state == .busy { return closed ? .start : nil }
-        return service.canStop ? .restart : nil
     }
 }
 

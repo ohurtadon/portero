@@ -93,6 +93,26 @@ final class MenuModel {
         syncFavorites()
     }
 
+    /// A service is a favorite when every port it declares is: its star marks and unmarks them
+    /// together, so the service and its ports share one favorite state.
+    func isFavorite(service: ManifestService, scope: String) -> Bool {
+        let ports = service.endpoints.map(\.port)
+        return !ports.isEmpty && ports.allSatisfy { isFavorite(scope: scope, port: $0) }
+    }
+
+    /// Whether any port of the service is a favorite, for the favorites filter.
+    func hasFavoritePort(service: ManifestService, scope: String) -> Bool {
+        service.endpoints.contains { isFavorite(scope: scope, port: $0.port) }
+    }
+
+    func setFavorite(service: ManifestService, scope: String, project: String, on: Bool) {
+        for port in Set(service.endpoints.map(\.port)) {
+            setFavorite(
+                FavoritePort(scope: scope, port: port, project: project, label: service.name, process: nil), on: on
+            )
+        }
+    }
+
     /// The manifest service that declares `port`. A port that several services declare is
     /// ambiguous (validation allows it), so it matches none rather than an arbitrary one.
     func service(on port: UInt16, in manifest: ManifestView?) -> ManifestService? {

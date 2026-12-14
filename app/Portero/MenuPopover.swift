@@ -91,8 +91,13 @@ struct MenuPopover: View {
                                             .lineLimit(1)
                                     }
                                 }
-                                if let manifest = group.manifest {
-                                    ManifestSection(root: group.root, manifest: manifest, model: model)
+                                if let manifest = group.manifest,
+                                   !model.favoritesOnly
+                                    || !ManifestSection.visibleServices(manifest, scope: group.scope, model: model).isEmpty {
+                                    ManifestSection(
+                                        root: group.root, scope: group.scope, project: group.name,
+                                        manifest: manifest, model: model
+                                    )
                                 }
                                 rows(group.rows, scope: group.scope, project: group.name, root: group.root, manifest: group.manifest)
                             }
@@ -214,7 +219,7 @@ struct MenuPopover: View {
                     if let root, let manifest {
                         ServiceRowAction(
                             root: root, manifest: manifest, service: model.service(on: row.port, in: manifest),
-                            closed: false, model: model
+                            model: model
                         )
                     }
                     if let scope {
@@ -259,14 +264,14 @@ struct MenuPopover: View {
                 }
             }
             if let scope {
-                ForEach(closed(scope), id: \.port) { favorite in
+                // A port a manifest service declares is shown by that service's block, with its own
+                // star and Start button, so it is not repeated here as a closed row.
+                ForEach(closed(scope).filter { model.service(on: $0.port, in: manifest) == nil }, id: \.port) { favorite in
                     HStack(spacing: 8) {
-                        let service = model.service(on: favorite.port, in: manifest)
-                        ClosedFavoriteRow(favorite: favorite, name: service?.name ?? favorite.label)
-                        if let root, let manifest {
-                            ServiceRowAction(
-                                root: root, manifest: manifest, service: service, closed: true, model: model
-                            )
+                        ClosedFavoriteRow(favorite: favorite, name: favorite.label)
+                        if manifest != nil {
+                            // Same width as the Restart button of a live row.
+                            Image(systemName: "arrow.clockwise").padding(.horizontal, 1).hidden()
                         }
                         FavoriteButton(isFavorite: true) { on in model.setFavorite(favorite, on: on) }
                         // Same width as the menu button of a live row, so the columns line up.
