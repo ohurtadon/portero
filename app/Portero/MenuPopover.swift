@@ -150,6 +150,7 @@ struct MenuPopover: View {
     private func rows(_ entries: [PortRow]) -> some View {
         VStack(spacing: 0) {
             ForEach(entries, id: \.id) { row in
+                VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     ListenerRow(row: row)
                     Menu {
@@ -177,6 +178,10 @@ struct MenuPopover: View {
                     .fixedSize()
                     .accessibilityLabel(Text("action.listener-menu"))
                     .disabled(state.scanFailed)
+                }
+                if !row.annotations.isEmpty {
+                    AnnotationList(annotations: row.annotations, model: model)
+                }
                 }
             }
         }

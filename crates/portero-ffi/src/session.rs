@@ -7,10 +7,13 @@ use std::time::Duration;
 
 use portero_core::{ProcessId, SourceError};
 use portero_daemon::socket::{SocketServer, SocketSources, app_socket_path};
-use portero_daemon::{Daemon, DaemonState, PollingPreferences, StopError, stop_listener};
+use portero_daemon::{
+    AnnotationStore, Daemon, DaemonState, PollingPreferences, StopError, stop_listener,
+};
 use tokio::runtime::{Builder, Handle};
 use tokio::sync::{Notify, broadcast, oneshot, watch};
 
+use crate::annotations::{self, AnnotationSecrets};
 use crate::manifest_model::ManifestReview;
 use crate::manifests::{AppManifests, ManifestActionError};
 use crate::model::{ListenerEvent, MenuState, PortRow};
@@ -104,6 +107,8 @@ pub(crate) struct AppState {
     manifests: Mutex<AppManifests>,
     services: ServiceControl,
     refresh: Notify,
+    annotations: Arc<AnnotationStore>,
+    annotation_secrets: Mutex<AnnotationSecrets>,
 }
 
 impl AppState {
@@ -188,6 +193,8 @@ fn start(
         manifests: Mutex::new(manifests),
         services: ServiceControl::default(),
         refresh: Notify::new(),
+        annotations: Arc::default(),
+        annotation_secrets: Mutex::default(),
     });
     let (visible, visibility) = watch::channel(false);
     let (preferences, updates) = watch::channel(preferences);
@@ -248,6 +255,11 @@ impl PorteroSession {
     /// Resolves an opaque panel value after an explicit Reveal action in the app.
     pub fn reveal_panel_value(&self, root: &str, id: &str) -> Option<String> {
         lock(&self.app.manifests).reveal(root, id)
+    }
+
+    /// Resolves an opaque annotation value after an explicit Reveal action in the app.
+    pub fn reveal_annotation_value(&self, id: &str) -> Option<String> {
+        lock(&self.app.annotation_secrets).reveal(id)
     }
 
     /// Performs a user-selected action for the reviewed manifest revision. Call off the UI thread.
@@ -399,6 +411,7 @@ fn worker(
                     app: Arc::clone(app),
                     observer: Arc::clone(observer),
                 }),
+                annotations: Arc::clone(&app.annotations),
             },
         )
         .ok()
@@ -423,6 +436,7 @@ async fn forward(
 ) {
     let mut snapshots = daemon.subscribe_state();
     let mut events = daemon.subscribe_events();
+    let mut annotation_changes = app.annotations.subscribe();
     let mut manifest_poll = tokio::time::interval(Duration::from_secs(2));
     manifest_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     daemon.set_popover_open(*visibility.borrow_and_update());
@@ -453,6 +467,13 @@ async fn forward(
                 let current = snapshots.borrow().clone();
                 refresh_manifests(app, observer, current).await;
             }
+            changed = annotation_changes.changed() => {
+                if changed.is_err() {
+                    break false;
+                }
+                let current = snapshots.borrow().clone();
+                refresh_manifests(app, observer, current).await;
+            }
             () = app.refresh.notified() => {
                 let current = snapshots.borrow().clone();
                 refresh_manifests(app, observer, current).await;
@@ -479,6 +500,12 @@ async fn refresh_manifests(
     if let Ok(next) = tokio::task::spawn_blocking(move || {
         let mut next = lock(&files.manifests).refresh(&state);
         files.services.decorate(&mut next);
+        annotations::decorate(
+            &mut next,
+            &files.annotations,
+            state.snapshot.as_deref(),
+            &mut lock(&files.annotation_secrets),
+        );
         next
     })
     .await

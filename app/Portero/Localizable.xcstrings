@@ -1,6 +1,14 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "annotation.origin-format" : {
+      "comment" : "Origin of an agent annotation; %@ is the client name, such as Claude Code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "from %@" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "de %@" } }
+      }
+    },
     "service.action-failed" : {
       "extractionState" : "manual",
       "localizations" : {

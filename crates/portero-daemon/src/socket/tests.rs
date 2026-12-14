@@ -17,7 +17,7 @@ use super::protocol::{
     ServiceList, ServiceLogs, method,
 };
 use super::{BindError, Client, ClientError, ServiceVerb, Services, SocketServer, SocketSources};
-use crate::{DaemonState, Event, SnapshotUpdate};
+use crate::{AnnotationStore, DaemonState, Event, SnapshotUpdate};
 
 fn private_tempdir() -> tempfile::TempDir {
     let directory = tempfile::tempdir().unwrap();
@@ -79,6 +79,7 @@ impl Services for FakeServices {
             name: "app".into(),
             trust: ManifestTrust::Untrusted,
             services: vec![],
+            untrusted: true,
         })
     }
 
@@ -97,6 +98,14 @@ impl Services for FakeServices {
     fn logs(&self, _root: &str, _id: &str, lines: usize) -> Result<Vec<String>, ErrorReason> {
         Ok((0..lines).map(|line| format!("line {line}")).collect())
     }
+
+    fn declared_ports(&self) -> Vec<super::protocol::DeclaredPort> {
+        vec![super::protocol::DeclaredPort {
+            root: "/work/app".into(),
+            service: "web".into(),
+            port: 3000,
+        }]
+    }
 }
 
 struct Fixture {
@@ -105,23 +114,27 @@ struct Fixture {
     server: SocketServer,
     events: broadcast::Sender<Arc<SnapshotUpdate>>,
     services: Arc<FakeServices>,
+    annotations: Arc<AnnotationStore>,
+    state: watch::Sender<DaemonState>,
 }
 
 fn serve() -> Fixture {
     let directory = private_tempdir();
     let path = directory.path().join("portero.sock");
-    let (_state_sender, state) = watch::channel(DaemonState {
+    let (state_sender, state) = watch::channel(DaemonState {
         snapshot: Some(Arc::new(snapshot())),
         scan_error: None,
     });
     let (events, receiver) = broadcast::channel(8);
     let services = Arc::new(FakeServices::default());
+    let annotations = Arc::new(AnnotationStore::default());
     let server = SocketServer::bind(
         &path,
         SocketSources {
             state,
             events: receiver,
             services: Arc::clone(&services) as Arc<dyn Services>,
+            annotations: Arc::clone(&annotations),
         },
     )
     .unwrap();
@@ -131,6 +144,8 @@ fn serve() -> Fixture {
         server,
         events,
         services,
+        annotations,
+        state: state_sender,
     }
 }
 
@@ -374,6 +389,7 @@ async fn reports_an_unavailable_scan() {
             state,
             events: receiver,
             services: Arc::new(FakeServices::default()),
+            annotations: Arc::default(),
         },
     )
     .unwrap();
@@ -392,6 +408,7 @@ fn sources() -> SocketSources {
         state,
         events: receiver,
         services: Arc::new(FakeServices::default()),
+        annotations: Arc::default(),
     }
 }
 
@@ -450,4 +467,126 @@ async fn refuses_shared_directories_on_both_ends() {
         fs::metadata(&created).unwrap().permissions().mode() & 0o777,
         0o700
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn annotations_are_listed_without_secrets_and_dropped_with_their_process() {
+    let fixture = serve();
+    let mut raw = Raw::connect(&fixture.path).await;
+    let annotate = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "port_annotate",
+        "params": {
+            "origin": "Claude Code", "port": 3000, "title": "Search API", "ttl_seconds": 3600,
+            "blocks": [
+                {"type": "secret", "label": "Token", "value": "fixture-hidden"},
+                {"type": "table", "columns": ["User", "PIN"], "rows": [["ana", "fixture-pin"]], "secret_columns": ["PIN"]}
+            ]
+        }
+    });
+    raw.send(annotate.to_string().as_bytes()).await;
+    assert_eq!(raw.receive().await.unwrap()["result"], json!({}));
+
+    let listing: Listing = client_call(&fixture.path, method::PORTS_LIST, None)
+        .await
+        .unwrap();
+    let row = &listing.projects[0].listeners[0];
+    let service = row.service.as_ref().unwrap();
+    assert_eq!(service.id, "web");
+    assert!(service.untrusted);
+    assert_eq!(row.annotations.len(), 1);
+    assert!(row.annotations[0].untrusted);
+    assert!(row.http.as_ref().unwrap().untrusted);
+    let text = serde_json::to_string(&listing).unwrap();
+    assert!(text.contains("Search API") && text.contains("ana"));
+    assert!(!text.contains("fixture-hidden") && !text.contains("fixture-pin"));
+    let info: PortInfo = client_call(
+        &fixture.path,
+        method::PORT_INFO,
+        Some(json!({ "port": 3000 })),
+    )
+    .await
+    .unwrap();
+    assert_eq!(info.listeners[0].row.annotations[0].title, "Search API");
+
+    let filtered: Listing = client_call(
+        &fixture.path,
+        method::PORTS_LIST,
+        Some(json!({ "project": "/elsewhere" })),
+    )
+    .await
+    .unwrap();
+    assert!(filtered.projects.is_empty() && filtered.no_project.is_empty());
+
+    let mut restarted = snapshot();
+    restarted.projects[0].listeners[0].listener.process.start = 8;
+    fixture.state.send_replace(DaemonState {
+        snapshot: Some(Arc::new(restarted)),
+        scan_error: None,
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !fixture.annotations.live(&snapshot()).is_empty() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "annotation was not pruned"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    raw.send(br#"{"jsonrpc":"2.0","id":2,"method":"port_annotate","params":{"origin":"Claude Code","port":4999,"title":"x"}}"#).await;
+    assert_eq!(
+        raw.receive().await.unwrap()["error"]["data"]["reason"],
+        "not_found"
+    );
+    raw.send(br#"{"jsonrpc":"2.0","id":3,"method":"port_annotate","params":{"origin":"Claude Code","port":3000,"title":"x","blocks":[{"type":"html"}]}}"#).await;
+    let invalid = raw.receive().await.unwrap();
+    assert_eq!(invalid["error"]["code"], RpcError::INVALID_PARAMS);
+    assert_eq!(
+        invalid["error"]["message"],
+        "invalid annotation at blocks[0].type"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn limits_annotation_writes_per_connection() {
+    let fixture = serve();
+    let mut raw = Raw::connect(&fixture.path).await;
+    let clear = br#"{"jsonrpc":"2.0","id":1,"method":"port_clear_annotation","params":{"origin":"Codex","port":3000}}"#;
+    for _ in 0..10 {
+        raw.send(clear).await;
+        assert_eq!(
+            raw.receive().await.unwrap()["result"],
+            json!({ "cleared": false })
+        );
+    }
+    raw.send(clear).await;
+    assert_eq!(
+        raw.receive().await.unwrap()["error"]["data"]["reason"],
+        "rate_limited"
+    );
+    let mut other = Raw::connect(&fixture.path).await;
+    other.send(clear).await;
+    assert_eq!(other.receive().await.unwrap()["result"]["cleared"], false);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn suggests_free_ports_and_reports_used_ones() {
+    let fixture = serve();
+    let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let bound = taken.local_addr().unwrap().port();
+    let check = |params: Value| {
+        client_call::<super::protocol::PortFree>(&fixture.path, method::PORT_FREE, Some(params))
+    };
+    let used = check(json!({ "port": 3000, "range_start": 3000, "range_end": 3001 }))
+        .await
+        .unwrap();
+    assert_eq!(used.free, Some(false));
+    assert_ne!(used.suggestion, Some(3000));
+    let held = check(json!({ "port": bound, "range_start": bound, "range_end": bound }))
+        .await
+        .unwrap();
+    assert_eq!((held.free, held.suggestion), (Some(false), None));
+    let error = check(json!({ "range_start": 5000, "range_end": 4000 }))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, ClientError::Rpc(error) if error.code == RpcError::INVALID_PARAMS));
 }

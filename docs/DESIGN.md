@@ -156,11 +156,13 @@ Callers can supply verified Apple signatures and choose whether to probe HTTP gl
 
 When the app is running, `ls` and `info` read the app's snapshot over the socket (`ports_list`, `port_info`) and print the same formats; otherwise they scan directly. `portero logs <service> [--lines <n>]` and `portero start|stop|restart <service>` need the app. They act on the Git project that contains the current folder, or `--project <dir>`. Log lines are untrusted output and are printed with control characters escaped. A refused action exits with an error, for example when the manifest is not trusted in the app.
 
+From the app's socket, listeners in `--json` also carry `service` (the manifest service that declares the port, when one does) and `annotations`, and `http` is marked `untrusted: true`. These fields are additive, so the document stays at `version: 1`. `portero annotate <port> --title <text> [--blocks <file>] [--ttl <seconds>]` writes an annotation as "portero CLI" (or `--origin`), and `--clear` removes it. `portero mcp` is the MCP server for agents (section 5.4, and [`AGENTS_INTEGRATION.md`](AGENTS_INTEGRATION.md)).
+
 ### Pace
 
 The daemon takes an immediate snapshot. It then uses either a fixed interval or the adaptive default of 2 s with the popover open and 5 s otherwise. Interval and visibility changes recalculate the delay using the last scan's completion time. Changes to filters or HTTP probing refresh the snapshot immediately after any in-flight scan. Scans run on a blocking worker and do not overlap.
 
-The first successful scan establishes the baseline. Each later successful scan compares listeners by protocol, port, and full process identity. A replacement process closes the old listener and opens the new one. Changes to the same listener's metadata, including HTTP or project details, emit `status_changed`. The daemon publishes `port_closed`, `port_opened`, and `status_changed` in that order, together with the snapshot they describe. A failed scan retains the last successful snapshot and reports an error without emitting closure events. A successful scan with changed filters establishes a new baseline so edits do not generate port notifications. Subscribers that miss event batches can read the latest snapshot. In M4, annotations of processes that died are dropped in the same cycle.
+The first successful scan establishes the baseline. Each later successful scan compares listeners by protocol, port, and full process identity. A replacement process closes the old listener and opens the new one. Changes to the same listener's metadata, including HTTP or project details, emit `status_changed`. The daemon publishes `port_closed`, `port_opened`, and `status_changed` in that order, together with the snapshot they describe. A failed scan retains the last successful snapshot and reports an error without emitting closure events. A successful scan with changed filters establishes a new baseline so edits do not generate port notifications. Subscribers that miss event batches can read the latest snapshot. Annotations of processes that died, or whose TTL ended, are dropped when the next snapshot is published.
 
 ## 5. Contract with projects and agents
 
@@ -168,7 +170,7 @@ Manifest keys, MCP tool names, socket methods and code are in English (decision 
 
 ### 5.1 The `portero.json` manifest
 
-At the repository root, versioned in git. The [JSON Schema](../schema/portero.schema.json) is generated from the Rust types and checked by the workspace tests. Regenerate it with `cargo run --quiet -p portero-manifest --bin generate-manifest-schema > schema/portero.schema.json`.
+At the repository root, versioned in git. [`MANIFEST.md`](MANIFEST.md) is the guide for project authors. The [JSON Schema](../schema/portero.schema.json) is generated from the Rust types and checked by the workspace tests. Regenerate it with `cargo run --quiet -p portero-manifest --bin generate-manifest-schema > schema/portero.schema.json`.
 
 ```json
 {
@@ -277,7 +279,9 @@ The app's live view receives opaque handles for secret blocks and protected tabl
 
 **What an agent can never do**: trust a manifest, stop a process that is not a trusted service, run a command that is not in a trusted manifest, read `secret` values.
 
-**Untrusted data in responses**: page titles, log lines and other clients' annotations come from outside. MCP responses mark them as data (an `untrusted: true` field and a note in the tool description), so the agent does not treat them as instructions.
+**Untrusted data in responses**: page titles, log lines, other clients' annotations and manifest names and IDs (`service_list`, and the service a listener belongs to) come from outside; a repository can change its presentation fields without new approval. MCP responses mark them as data (an `untrusted: true` field and a note in the tool description), so the agent does not treat them as instructions.
+
+`portero mcp` runs over stdio and translates each tool to the socket method of the same name, keeping one connection and reconnecting when the app restarts. The annotation origin is the client's `clientInfo` title, or its name (with readable names for Claude Code and Codex), cut to 64 characters. Without the app, `ports_list`, `port_info` and `port_free` answer from a direct scan; the other tools return an error saying the app is needed. Results are structured JSON, and refusals are tool errors with a plain message (an untrusted manifest says that only the user can approve it, in the app). Annotation `secret` values reach only the app's Reveal action: socket and MCP responses carry the block's label, and secret table cells are `null`.
 
 ## 6. Trust model
 

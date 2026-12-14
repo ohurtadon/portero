@@ -10,5 +10,5 @@ pub use client::{
     Client, ClientError, READ_TIMEOUT, SOCKET_ENV, app_socket_path, client_socket_path,
 };
 pub use server::{
-    BindError, MAX_REQUEST_BYTES, ServiceVerb, Services, SocketServer, SocketSources,
+    BindError, MAX_REQUEST_BYTES, ServiceVerb, Services, SocketServer, SocketSources, port_free,
 };

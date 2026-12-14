@@ -169,6 +169,11 @@ final class MenuModel {
         return await Task.detached { session.revealPanelValue(root: root, id: id) }.value
     }
 
+    func revealAnnotationValue(id: String) async -> String? {
+        guard let session else { return nil }
+        return await Task.detached { session.revealAnnotationValue(id: id) }.value
+    }
+
     private func showManifestError(_ error: Error) {
         switch error {
         case ManifestActionError.Stale: actionMessage = String(localized: "manifest.review-stale")

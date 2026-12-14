@@ -135,12 +135,12 @@ Goal: coding agents can ask Portero what is running and add context.
 
 ### M4.2 PR · Agent tools and annotations end to end
 
-- [ ] Annotation store: bound to `ProcessId`, optional TTL (24 h max), one per origin and port, size and rate limits (design, section 5.2); dropped when the process dies.
-- [ ] Add `portero annotate` over the socket.
-- [ ] `portero mcp`: MCP server over stdio with `rmcp`, translating to the socket; every tool in design section 5.4; untrusted fields marked; no tool can grant trust or read secrets.
-- [ ] App shows annotations with their origin ("from Claude Code").
-- [ ] Docs: `docs/AGENTS_INTEGRATION.md` explaining how to register Portero in Claude Code, Codex and other MCP clients, and a `portero.json` guide.
-- [ ] End-to-end test: start a server, annotate it through `portero mcp`, see it in a snapshot, kill the server, see the annotation gone; `service_start` on an untrusted manifest fails with a clear message.
+- [x] Annotation store: bound to `ProcessId`, optional TTL (24 h max), one per origin and port, size and rate limits (design, section 5.2); dropped when the process dies.
+- [x] Add `portero annotate` over the socket.
+- [x] `portero mcp`: MCP server over stdio with `rmcp`, translating to the socket; every tool in design section 5.4; untrusted fields marked; no tool can grant trust or read secrets.
+- [x] App shows annotations with their origin ("from Claude Code").
+- [x] Docs: `docs/AGENTS_INTEGRATION.md` explaining how to register Portero in Claude Code, Codex and other MCP clients, and a `portero.json` guide (`docs/MANIFEST.md`).
+- [x] End-to-end test: start a server, annotate it through `portero mcp`, see it in a snapshot, kill the server, see the annotation gone; `service_start` on an untrusted manifest fails with a clear message.
 
 **Done when**: from Claude Code, `ports_list` answers, `port_annotate` shows up in the menu bar, an untrusted `service_start` is refused, and annotations disappear with their process.
 

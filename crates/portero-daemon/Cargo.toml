@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 portero-core = { path = "../portero-core" }
+portero-manifest = { path = "../portero-manifest" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

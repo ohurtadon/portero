@@ -1,11 +1,13 @@
 //! The app's Unix socket: same-user peers only, JSON-RPC 2.0 with one message per line.
 
+use std::collections::VecDeque;
 use std::fs::{self, DirBuilder, Permissions};
 use std::io;
+use std::net::{Ipv4Addr, TcpListener};
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -17,15 +19,19 @@ use tokio::sync::{Semaphore, broadcast, watch};
 use tokio::task::JoinHandle;
 
 use super::protocol::{
-    DEFAULT_LOG_LINES, ErrorReason, EventNotice, Hello, Listing, MAX_LOG_LINES, PROTOCOL_VERSION,
+    Cleared, DEFAULT_LOG_LINES, DeclaredPort, ErrorReason, EventNotice, Hello, Listing,
+    MAX_LOG_LINES, PROTOCOL_VERSION, PortAnnotateParams, PortClearParams, PortFree, PortFreeParams,
     PortInfo, PortInfoParams, PortsListParams, ProjectParams, Request, Response, RpcError,
     ServiceList, ServiceLogs, ServiceLogsParams, ServiceParams, method,
 };
-use crate::{DaemonState, SnapshotUpdate};
+use crate::{AnnotateError, AnnotationRequest, AnnotationStore, DaemonState, SnapshotUpdate};
 
 /// Longest request line, newline excluded.
 pub const MAX_REQUEST_BYTES: usize = 1024 * 1024;
 const MAX_CONNECTIONS: usize = 32;
+/// Annotation writes allowed per connection in one second.
+const WRITES_PER_SECOND: usize = 10;
+const DEFAULT_RANGE: (u16, u16) = (3000, 9999);
 
 /// A lifecycle action requested over the socket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,6 +66,11 @@ pub trait Services: Send + Sync + 'static {
     /// # Errors
     /// Returns the reason the log is unavailable.
     fn logs(&self, root: &str, id: &str, lines: usize) -> Result<Vec<String>, ErrorReason>;
+
+    /// Ports declared by discovered manifests, to name the service of a listener.
+    fn declared_ports(&self) -> Vec<DeclaredPort> {
+        Vec::new()
+    }
 }
 
 /// What the socket serves.
@@ -70,6 +81,8 @@ pub struct SocketSources {
     pub events: broadcast::Receiver<Arc<SnapshotUpdate>>,
     /// Manifest services.
     pub services: Arc<dyn Services>,
+    /// Live annotations, pruned on every new snapshot.
+    pub annotations: Arc<AnnotationStore>,
 }
 
 /// Why the socket could not be served.
@@ -140,9 +153,10 @@ impl SocketServer {
             state: sources.state,
             events: sources.events,
             services: sources.services,
+            annotations: sources.annotations,
         });
         Ok(Self {
-            task: tokio::spawn(accept(listener, shared, current_uid())),
+            task: tokio::spawn(serve(listener, shared, current_uid())),
             path: path.into(),
             identity: (metadata.dev(), metadata.ino()),
         })
@@ -184,6 +198,26 @@ struct Shared {
     state: watch::Receiver<DaemonState>,
     events: broadcast::Receiver<Arc<SnapshotUpdate>>,
     services: Arc<dyn Services>,
+    annotations: Arc<AnnotationStore>,
+}
+
+async fn serve(listener: UnixListener, shared: Arc<Shared>, own: u32) {
+    let pruning = tokio::spawn(prune(Arc::clone(&shared)));
+    accept(listener, shared, own).await;
+    pruning.abort();
+}
+
+/// Drops annotations of processes that died in the same cycle as the scan that saw it.
+async fn prune(shared: Arc<Shared>) {
+    let mut state = shared.state.clone();
+    loop {
+        if let Some(snapshot) = state.borrow_and_update().snapshot.clone() {
+            shared.annotations.live(&snapshot);
+        }
+        if state.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 async fn accept(listener: UnixListener, shared: Arc<Shared>, own: u32) {
@@ -225,6 +259,7 @@ async fn connection(stream: UnixStream, shared: &Shared) -> io::Result<()> {
     let (read, mut write) = stream.into_split();
     let mut reader = BufReader::new(read);
     let mut events = None;
+    let mut writes = Writes::default();
     let mut line = Vec::new();
     loop {
         let step = tokio::select! {
@@ -240,7 +275,7 @@ async fn connection(stream: UnixStream, shared: &Shared) -> io::Result<()> {
                     return Ok(());
                 }
                 Line::Complete => {
-                    let handled = handle(shared, &line).await;
+                    let handled = handle(shared, &line, &mut writes).await;
                     line.clear();
                     if handled.subscribe {
                         events = Some(shared.events.resubscribe());
@@ -322,12 +357,33 @@ fn encode(response: &Response) -> Vec<u8> {
     bytes
 }
 
+/// Recent annotation writes on one connection.
+#[derive(Default)]
+struct Writes(VecDeque<Instant>);
+
+impl Writes {
+    fn allow(&mut self, now: Instant) -> bool {
+        while self
+            .0
+            .front()
+            .is_some_and(|&write| now.duration_since(write) >= Duration::from_secs(1))
+        {
+            self.0.pop_front();
+        }
+        if self.0.len() >= WRITES_PER_SECOND {
+            return false;
+        }
+        self.0.push_back(now);
+        true
+    }
+}
+
 struct Handled {
     response: Option<Response>,
     subscribe: bool,
 }
 
-async fn handle(shared: &Shared, line: &[u8]) -> Handled {
+async fn handle(shared: &Shared, line: &[u8], writes: &mut Writes) -> Handled {
     let reply = |response| Handled {
         response: Some(response),
         subscribe: false,
@@ -345,7 +401,7 @@ async fn handle(shared: &Shared, line: &[u8]) -> Handled {
         }
     };
     let subscribe = request.method == method::SUBSCRIBE;
-    let result = dispatch(shared, &request.method, request.params).await;
+    let result = dispatch(shared, &request.method, request.params, writes).await;
     let Some(id) = request.id else {
         return Handled {
             response: None,
@@ -365,7 +421,12 @@ async fn handle(shared: &Shared, line: &[u8]) -> Handled {
 #[serde(deny_unknown_fields)]
 struct NoParams {}
 
-async fn dispatch(shared: &Shared, name: &str, params: Option<Value>) -> Result<Value, RpcError> {
+async fn dispatch(
+    shared: &Shared,
+    name: &str,
+    params: Option<Value>,
+    writes: &mut Writes,
+) -> Result<Value, RpcError> {
     match name {
         method::HELLO => {
             parse::<NoParams>(params)?;
@@ -382,7 +443,14 @@ async fn dispatch(shared: &Shared, name: &str, params: Option<Value>) -> Result<
             let params: PortsListParams = parse(params)?;
             let state = shared.state.borrow().clone();
             let snapshot = available(&state)?;
-            to_value(&Listing::new(snapshot, params.include_system))
+            let mut listing = Listing::new(snapshot, params.include_system);
+            if let Some(root) = &params.project {
+                listing.only_project(root);
+            }
+            listing.attach(&shared.annotations.live(snapshot));
+            let declared = blocking(shared, |services| Ok(services.declared_ports())).await?;
+            listing.name_services(&declared);
+            to_value(&listing)
         }
         method::PORT_INFO => {
             let params: PortInfoParams = parse(params)?;
@@ -390,7 +458,21 @@ async fn dispatch(shared: &Shared, name: &str, params: Option<Value>) -> Result<
                 return Err(invalid_params());
             }
             let state = shared.state.borrow().clone();
-            to_value(&PortInfo::new(available(&state)?, params.port))
+            let snapshot = available(&state)?;
+            let mut info = PortInfo::new(snapshot, params.port);
+            info.attach(&shared.annotations.live(snapshot));
+            to_value(&info)
+        }
+        method::PORT_FREE => {
+            let params: PortFreeParams = parse(params)?;
+            let state = shared.state.borrow().clone();
+            to_value(&port_free(available(&state)?, &params)?)
+        }
+        method::PORT_ANNOTATE | method::PORT_CLEAR_ANNOTATION => {
+            if !writes.allow(Instant::now()) {
+                return Err(RpcError::reason(ErrorReason::RateLimited));
+            }
+            write_annotation(shared, name, params)
         }
         method::SERVICE_LIST => {
             let ProjectParams { root } = parse(params)?;
@@ -428,6 +510,77 @@ async fn dispatch(shared: &Shared, name: &str, params: Option<Value>) -> Result<
             "method not found",
         )),
     }
+}
+
+fn write_annotation(shared: &Shared, name: &str, params: Option<Value>) -> Result<Value, RpcError> {
+    if name == method::PORT_CLEAR_ANNOTATION {
+        let params: PortClearParams = parse(params)?;
+        let cleared = shared.annotations.clear(&params.origin, params.port);
+        return to_value(&Cleared { cleared });
+    }
+    let params: PortAnnotateParams = parse(params)?;
+    let state = shared.state.borrow().clone();
+    let request = AnnotationRequest {
+        origin: &params.origin,
+        port: params.port,
+        title: &params.title,
+        blocks: &params.blocks,
+        ttl_seconds: params.ttl_seconds,
+    };
+    shared
+        .annotations
+        .annotate(&request, available(&state)?)
+        .map_err(|error| annotate_error(&error))?;
+    Ok(json!({}))
+}
+
+fn annotate_error(error: &AnnotateError) -> RpcError {
+    match error {
+        AnnotateError::Invalid(_) | AnnotateError::TooLarge => {
+            RpcError::standard(RpcError::INVALID_PARAMS, &error.to_string())
+        }
+        AnnotateError::NotListening => RpcError::reason(ErrorReason::NotFound),
+        AnnotateError::Ambiguous => RpcError::reason(ErrorReason::Ambiguous),
+        AnnotateError::LimitExceeded => RpcError::reason(ErrorReason::LimitExceeded),
+    }
+}
+
+/// Answers `port_free` from a snapshot and a loopback bind attempt.
+///
+/// # Errors
+/// Returns invalid params for port 0 or an empty range.
+pub fn port_free(
+    snapshot: &portero_core::Snapshot,
+    params: &PortFreeParams,
+) -> Result<PortFree, RpcError> {
+    let start = params.range_start.unwrap_or(DEFAULT_RANGE.0);
+    let end = params.range_end.unwrap_or(DEFAULT_RANGE.1.max(start));
+    if params.port == Some(0) || start == 0 || start > end {
+        return Err(invalid_params());
+    }
+    let used: std::collections::BTreeSet<u16> = snapshot
+        .projects
+        .iter()
+        .flat_map(|group| &group.listeners)
+        .chain(&snapshot.no_project)
+        .chain(&snapshot.system)
+        .map(|entry| entry.listener.port)
+        .collect();
+    let free =
+        |port: u16| !used.contains(&port) && TcpListener::bind((Ipv4Addr::LOCALHOST, port)).is_ok();
+    let first = params
+        .port
+        .filter(|port| (start..=end).contains(port))
+        .unwrap_or(start);
+    Ok(PortFree {
+        version: PROTOCOL_VERSION,
+        port: params.port,
+        free: params.port.map(free),
+        suggestion: (first..=end)
+            .chain(start..first)
+            .take(2_000)
+            .find(|&port| free(port)),
+    })
 }
 
 fn available(state: &DaemonState) -> Result<&portero_core::Snapshot, RpcError> {

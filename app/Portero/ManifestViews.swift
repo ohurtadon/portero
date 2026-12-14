@@ -68,8 +68,10 @@ struct ManifestSection: View {
                         Text("manifest.panel-unavailable").foregroundStyle(.secondary)
                     }
                     ForEach(Array(panel.blocks.enumerated()), id: \.offset) { _, block in
-                        panelBlock(block)
-                            .padding(.top, 4)
+                        PanelBlockView(block: block, model: model) { id in
+                            await model.revealPanelValue(root: root, id: id)
+                        }
+                        .padding(.top, 4)
                     }
                 } label: {
                     Text(verbatim: panel.title)
@@ -121,8 +123,15 @@ struct ManifestSection: View {
         guard manifest.status == .trusted, let revision = manifest.revision else { return }
         Task { await model.actOnService(root: root, service: service, revision: revision, action: action) }
     }
+}
 
-    @ViewBuilder private func panelBlock(_ block: PanelBlock) -> some View {
+/// Renders one typed block as native text. Secret values are fetched only on Reveal.
+struct PanelBlockView: View {
+    let block: PanelBlock
+    let model: MenuModel
+    let reveal: @MainActor (String) async -> String?
+
+    var body: some View {
         switch block {
         case .text(let value):
             Text(verbatim: value)
@@ -149,7 +158,7 @@ struct ManifestSection: View {
                             ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
                                 switch cell {
                                 case .text(let value): Text(verbatim: value)
-                                case .hidden(let id): PanelSecretValue(root: root, id: id, model: model).id(id)
+                                case .hidden(let id): PanelSecretValue(id: id, model: model, reveal: reveal).id(id)
                                 }
                             }
                         }
@@ -164,7 +173,7 @@ struct ManifestSection: View {
         case .secret(let label, let id):
             HStack {
                 Text(verbatim: label)
-                PanelSecretValue(root: root, id: id, model: model).id(id)
+                PanelSecretValue(id: id, model: model, reveal: reveal).id(id)
             }
         }
     }
@@ -176,6 +185,37 @@ struct ManifestSection: View {
         case .warn: "exclamationmark.triangle"
         case .error: "xmark.circle"
         }
+    }
+}
+
+/// Agent annotations on a listener, labeled with their origin.
+struct AnnotationList: View {
+    let annotations: [MenuAnnotation]
+    let model: MenuModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(annotations.enumerated()), id: \.offset) { _, annotation in
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(verbatim: annotation.title).fontWeight(.medium)
+                        Text(verbatim: String(format: String(localized: "annotation.origin-format"), annotation.origin))
+                            .foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1)
+                    ForEach(Array(annotation.blocks.enumerated()), id: \.offset) { _, block in
+                        PanelBlockView(block: block, model: model) { id in
+                            await model.revealAnnotationValue(id: id)
+                        }
+                    }
+                }
+            }
+        }
+        .font(.caption)
+        .controlSize(.small)
+        .padding(.leading, 62)
+        .padding(.bottom, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -245,9 +285,9 @@ private struct ManifestLink: View {
 }
 
 private struct PanelSecretValue: View {
-    let root: String
     let id: String
     let model: MenuModel
+    let reveal: @MainActor (String) async -> String?
     @State private var value: String?
     @State private var request: Task<Void, Never>?
 
@@ -264,7 +304,7 @@ private struct PanelSecretValue: View {
                 Button("manifest.reveal") {
                     request?.cancel()
                     request = Task {
-                        let revealed = await model.revealPanelValue(root: root, id: id)
+                        let revealed = await reveal(id)
                         if !Task.isCancelled { value = revealed }
                     }
                 }
