@@ -53,6 +53,12 @@ struct MenuPopover: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            Spacer(minLength: 8)
+            Toggle(isOn: Binding(get: { model.favoritesOnly }, set: { model.favoritesOnly = $0 })) {
+                Label("favorites.title", systemImage: model.favoritesOnly ? "star.fill" : "star")
+            }
+            .toggleStyle(.button)
+            .controlSize(.small)
         }
         .padding(16)
     }
@@ -60,13 +66,20 @@ struct MenuPopover: View {
     @ViewBuilder
     private var content: some View {
         if let snapshot = state.snapshot {
-            if snapshot.projects.isEmpty && snapshot.dockerGroups.isEmpty
-                && snapshot.noProject.isEmpty && snapshot.system.isEmpty {
-                message("empty.ports", symbol: "network")
+            let projects = snapshot.projects.filter { shows($0.rows, scope: $0.scope, keepsEmpty: true) }
+            let dockerGroups = snapshot.dockerGroups.filter { shows($0.rows, scope: $0.scope) }
+            let noProject = visible(snapshot.noProject, scope: favoriteScopeNoProject())
+            let hasNoProject = !noProject.isEmpty || !closed(favoriteScopeNoProject()).isEmpty
+            let system = model.favoritesOnly ? [] : snapshot.system
+            let known = Set(snapshot.projects.map(\.scope) + snapshot.dockerGroups.map(\.scope) + [favoriteScopeNoProject()])
+            let orphans = orphanClosedScopes(excluding: known)
+            if projects.isEmpty && dockerGroups.isEmpty && !hasNoProject && system.isEmpty && orphans.isEmpty {
+                message(model.favoritesOnly ? "empty.favorites" : "empty.ports",
+                        symbol: model.favoritesOnly ? "star" : "network")
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        ForEach(snapshot.projects, id: \.root) { group in
+                        ForEach(projects, id: \.root) { group in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(alignment: .firstTextBaseline) {
                                     Text(verbatim: group.name)
@@ -81,11 +94,11 @@ struct MenuPopover: View {
                                 if let manifest = group.manifest {
                                     ManifestSection(root: group.root, manifest: manifest, model: model)
                                 }
-                                rows(group.rows)
+                                rows(group.rows, scope: group.scope, project: group.name)
                             }
                             .help(Text(verbatim: group.root))
                         }
-                        ForEach(snapshot.dockerGroups, id: \.id) { group in
+                        ForEach(dockerGroups, id: \.id) { group in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(alignment: .firstTextBaseline) {
                                     let runtime: LocalizedStringKey = group.runtime == .desktop
@@ -100,25 +113,37 @@ struct MenuPopover: View {
                                         Text(runtime).font(.subheadline.weight(.semibold))
                                     }
                                 }
-                                rows(group.rows)
+                                rows(
+                                    group.rows, scope: group.scope,
+                                    project: group.composeProject ?? String(localized: group.runtime == .desktop
+                                        ? "group.docker-desktop" : "group.orbstack")
+                                )
                             }
                         }
-                        if !snapshot.noProject.isEmpty {
+                        if hasNoProject {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("group.no-project")
                                     .font(.subheadline.weight(.semibold))
-                                rows(snapshot.noProject)
+                                rows(snapshot.noProject, scope: favoriteScopeNoProject(), project: "")
                             }
                         }
-                        if !snapshot.system.isEmpty {
+                        // Closed favorites whose project has no listener left.
+                        ForEach(orphans, id: \.scope) { orphan in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(verbatim: orphan.project)
+                                    .font(.subheadline.weight(.semibold))
+                                rows([], scope: orphan.scope, project: orphan.project)
+                            }
+                        }
+                        if !system.isEmpty {
                             DisclosureGroup(isExpanded: $showsSystem) {
-                                rows(snapshot.system)
+                                rows(system, scope: nil, project: "")
                                     .padding(.top, 6)
                             } label: {
                                 HStack {
                                     Text("group.system")
                                         .font(.subheadline.weight(.semibold))
-                                    Text(verbatim: snapshot.system.count.formatted())
+                                    Text(verbatim: system.count.formatted())
                                         .font(.caption.monospacedDigit())
                                         .foregroundStyle(.secondary)
                                 }
@@ -149,6 +174,28 @@ struct MenuPopover: View {
         }
     }
 
+    /// Live rows to list: all of them, or only the favorites when the filter is on.
+    private func visible(_ entries: [PortRow], scope: String) -> [PortRow] {
+        model.favoritesOnly ? entries.filter { model.isFavorite(scope: scope, port: $0.port) } : entries
+    }
+
+    private func closed(_ scope: String) -> [FavoritePort] {
+        model.closedFavorites.filter { $0.scope == scope }
+    }
+
+    /// Whether a project or container group has anything to show. A project with a manifest but no
+    /// listener stays listed, except under the favorites filter.
+    private func shows(_ entries: [PortRow], scope: String, keepsEmpty: Bool = false) -> Bool {
+        !visible(entries, scope: scope).isEmpty || !closed(scope).isEmpty
+            || (keepsEmpty && entries.isEmpty && !model.favoritesOnly)
+    }
+
+    /// Scopes that hold closed favorites but no group in the snapshot, in a stable order.
+    private func orphanClosedScopes(excluding known: Set<String>) -> [FavoritePort] {
+        var seen = Set<String>()
+        return model.closedFavorites.filter { !known.contains($0.scope) && seen.insert($0.scope).inserted }
+    }
+
     private func message(_ key: LocalizedStringKey, symbol: String) -> some View {
         Label { Text(key) } icon: { Image(systemName: symbol) }
             .foregroundStyle(.secondary)
@@ -156,12 +203,22 @@ struct MenuPopover: View {
             .padding(20)
     }
 
-    private func rows(_ entries: [PortRow]) -> some View {
+    private func rows(_ entries: [PortRow], scope: String?, project: String) -> some View {
         VStack(spacing: 0) {
-            ForEach(entries, id: \.id) { row in
+            ForEach(scope.map { visible(entries, scope: $0) } ?? entries, id: \.id) { row in
                 VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     ListenerRow(row: row)
+                    if let scope {
+                        let name = row.container?.name ?? row.processName
+                        FavoriteButton(isFavorite: model.isFavorite(scope: scope, port: row.port)) { on in
+                            model.setFavorite(
+                                FavoritePort(
+                                    scope: scope, port: row.port, project: project, label: name, process: row.processName
+                                ), on: on
+                            )
+                        }
+                    }
                     Menu {
                         Button("action.open", systemImage: "arrow.up.right.square") { model.open(row) }
                             .disabled(row.loopbackUrl == nil)
@@ -191,6 +248,16 @@ struct MenuPopover: View {
                 if !row.annotations.isEmpty {
                     AnnotationList(annotations: row.annotations, model: model)
                 }
+                }
+            }
+            if let scope {
+                ForEach(closed(scope), id: \.port) { favorite in
+                    HStack(spacing: 8) {
+                        ClosedFavoriteRow(favorite: favorite)
+                        FavoriteButton(isFavorite: true) { on in model.setFavorite(favorite, on: on) }
+                        // Same width as the menu button of a live row, so the columns line up.
+                        Image(systemName: "ellipsis.circle").padding(.horizontal, 3).hidden()
+                    }
                 }
             }
         }
@@ -248,13 +315,58 @@ private struct ListenerRow: View {
                     Text("row.http")
                     Text(verbatim: String(status)).monospacedDigit()
                 }
-                .foregroundStyle(status >= 400 ? Color.orange : Color.secondary)
+                // A 404 on `/` means the server is up and has no route there, so it is not a warning.
+                .foregroundStyle(status >= 400 && status != 404 ? Color.orange : Color.secondary)
             } else {
                 Text("row.listening")
                     .foregroundStyle(.secondary)
             }
         }
         .font(.caption)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct FavoriteButton: View {
+    let isFavorite: Bool
+    let toggle: (Bool) -> Void
+
+    var body: some View {
+        Button {
+            toggle(!isFavorite)
+        } label: {
+            Image(systemName: isFavorite ? "star.fill" : "star")
+                .foregroundStyle(isFavorite ? Color.yellow : Color.secondary)
+        }
+        .buttonStyle(.borderless)
+        .help(Text(isFavorite ? "favorites.remove" : "favorites.add"))
+        .accessibilityLabel(Text(isFavorite ? "favorites.remove" : "favorites.add"))
+    }
+}
+
+/// A favorite that is not listening: dimmed, with a "Closed" status in place of the HTTP one.
+private struct ClosedFavoriteRow: View {
+    let favorite: FavoritePort
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: String(favorite.port))
+                .font(.system(.callout, design: .monospaced).weight(.medium))
+                .frame(width: 54, alignment: .leading)
+            Group {
+                if let label = favorite.label {
+                    Text(verbatim: label)
+                } else {
+                    Text("row.unknown-process")
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("row.closed")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
     }

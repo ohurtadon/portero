@@ -11,6 +11,7 @@ use portero_manifest::{
     BadgeTone, Block, ServiceKind, ValidatedManifest, parse_manifest, parse_panel_blocks,
 };
 
+use crate::favorites::project_scope;
 use crate::manifest_model::{
     ExecutionSummary, ManifestEndpoint, ManifestLocation, ManifestPanel, ManifestReview,
     ManifestService, ManifestView, PanelBlock, PanelCell, PanelTone, TrustStatus,
@@ -157,6 +158,7 @@ impl AppManifests {
                 .filter_map(|(root, (name, manifest))| {
                     let project = self.projects.get(&root)?;
                     Some(MenuGroup {
+                        scope: project_scope(&root),
                         root,
                         name: name.unwrap_or_else(|| project.name.clone()),
                         branch: project.branch.clone(),

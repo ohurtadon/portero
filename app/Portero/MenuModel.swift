@@ -7,7 +7,9 @@ import UserNotifications
 @MainActor
 @Observable
 final class MenuModel {
-    private(set) var state = MenuState(snapshot: nil, scanFailed: false)
+    private(set) var state = MenuState(snapshot: nil, scanFailed: false) {
+        didSet { syncFavorites() }
+    }
     private(set) var preferences: MenuPreferences
     private var notificationsEnabled: Bool
     private(set) var notificationPermissionFailed = false
@@ -16,6 +18,13 @@ final class MenuModel {
     private(set) var manifestReview: ManifestReview?
     private(set) var approvingManifest = false
     private(set) var visibleSurfaces: Set<Surface> = []
+    /// Favorite ports, each tied to a project and a port. Local app state only.
+    private(set) var favorites: [FavoritePort] = []
+    /// Favorites with no listener right now. They stay visible, marked as closed.
+    private(set) var closedFavorites: [FavoritePort] = []
+    var favoritesOnly: Bool {
+        didSet { defaults.set(favoritesOnly, forKey: Key.favoritesOnly) }
+    }
 
     enum Surface { case popover, window }
     private(set) var actingServices: Set<[String]> = []
@@ -26,6 +35,7 @@ final class MenuModel {
     @ObservationIgnored private var logWindow: NSWindow?
     var selectedLog: ServiceLogTarget?
     @ObservationIgnored private let defaults = UserDefaults.standard
+    @ObservationIgnored private let favoriteStore = FavoriteStore.local()
 
     private enum Key {
         static let probe = "probeHTTP"
@@ -33,6 +43,7 @@ final class MenuModel {
         static let processes = "ignoredProcesses"
         static let interval = "pollingInterval"
         static let notifications = "listenerCloseNotifications"
+        static let favoritesOnly = "favoritesOnly"
     }
 
     init() {
@@ -44,6 +55,8 @@ final class MenuModel {
             intervalSeconds: UInt32(exactly: defaults.integer(forKey: Key.interval)).flatMap { $0 > 0 ? $0 : nil }
         )
         notificationsEnabled = defaults.bool(forKey: Key.notifications)
+        favoritesOnly = defaults.bool(forKey: Key.favoritesOnly)
+        favorites = favoriteStore.favorites()
         let observer = SnapshotObserver(
             publish: { [weak self] state in
                 DispatchQueue.main.async { [weak self] in self?.state = state }
@@ -68,6 +81,46 @@ final class MenuModel {
 
     func isVisible(_ surface: Surface) -> Bool {
         visibleSurfaces.contains(surface)
+    }
+
+    func isFavorite(scope: String, port: UInt16) -> Bool {
+        favorites.contains { $0.scope == scope && $0.port == port }
+    }
+
+    func setFavorite(_ favorite: FavoritePort, on: Bool) {
+        actionMessage = favoriteStore.setFavorite(favorite: favorite, on: on)
+            ? nil : String(localized: "favorites.save-failed")
+        syncFavorites()
+    }
+
+    /// Refreshes the stored names of favorites that are listening and finds the closed ones. With
+    /// no snapshot yet nothing is known, so nothing is reported closed.
+    private func syncFavorites() {
+        favorites = favoriteStore.favorites()
+        guard let snapshot = state.snapshot else {
+            closedFavorites = []
+            return
+        }
+        var live: [FavoritePort] = []
+        func add(_ rows: [PortRow], scope: String, project: String) {
+            live += rows.map {
+                FavoritePort(
+                    scope: scope, port: $0.port, project: project,
+                    label: $0.container?.name ?? $0.processName, process: $0.processName
+                )
+            }
+        }
+        for group in snapshot.projects { add(group.rows, scope: group.scope, project: group.name) }
+        for group in snapshot.dockerGroups {
+            let runtime = String(localized: group.runtime == .desktop ? "group.docker-desktop" : "group.orbstack")
+            add(group.rows, scope: group.scope, project: group.composeProject ?? runtime)
+        }
+        add(snapshot.noProject, scope: favoriteScopeNoProject(), project: "")
+        // Ports and processes the user chose to ignore are hidden from scans, not closed.
+        closedFavorites = favoriteStore.sync(
+            live: live, ignoredPorts: preferences.ignoredPorts, ignoredProcesses: preferences.ignoredProcesses
+        )
+        favorites = favoriteStore.favorites()
     }
 
     func stageManifestReview(root: String, revision: String) async -> Bool {
@@ -211,6 +264,7 @@ final class MenuModel {
         defaults.set(preferences.ignoredProcesses, forKey: Key.processes)
         defaults.set(Int(preferences.intervalSeconds ?? 0), forKey: Key.interval)
         session?.setPreferences(preferences: preferences)
+        syncFavorites()
     }
 
     private func setNotificationsEnabled(_ enabled: Bool) async {

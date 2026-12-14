@@ -494,6 +494,54 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Salir de Portero" } }
       }
     },
+    "favorites.title" : {
+      "comment" : "Toggle in the top-right corner that limits the list to favorite ports.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Favorites" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Favoritos" } }
+      }
+    },
+    "favorites.add" : {
+      "comment" : "Help text and accessibility label of the star that marks a port as favorite.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Add to favorites" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Añadir a favoritos" } }
+      }
+    },
+    "favorites.remove" : {
+      "comment" : "Help text and accessibility label of the star that unmarks a favorite port.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Remove from favorites" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Quitar de favoritos" } }
+      }
+    },
+    "favorites.save-failed" : {
+      "comment" : "Shown when the favorites file cannot be written.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Could not save the favorites." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron guardar los favoritos." } }
+      }
+    },
+    "empty.favorites" : {
+      "comment" : "Empty state when the Favorites filter is on and nothing is a favorite.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No favorite ports yet. Tap the star on a port to keep it here." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no hay puertos favoritos. Pulsa la estrella de un puerto para tenerlo aquí." } }
+      }
+    },
+    "row.closed" : {
+      "comment" : "Status of a favorite port that is not listening.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Closed" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cerrado" } }
+      }
+    },
     "empty.ports" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "No ports are listening." } },
