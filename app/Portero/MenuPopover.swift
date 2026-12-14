@@ -4,7 +4,10 @@ import SwiftUI
 struct MenuPopover: View {
     let model: MenuModel
     @State private var showsSystem = false
+    @State private var listHeight: CGFloat = Self.maxListHeight
     @Environment(\.openSettings) private var openSettings
+
+    private static let maxListHeight: CGFloat = 420
 
     private var state: MenuState { model.state }
 
@@ -124,8 +127,14 @@ struct MenuPopover: View {
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(GeometryReader { proxy in
+                        Color.clear.preference(key: ListHeightKey.self, value: proxy.size.height)
+                    })
                 }
-                .frame(maxHeight: 420)
+                .onPreferenceChange(ListHeightKey.self) { if $0 > 0 { listHeight = $0 } }
+                // A bare ScrollView has no ideal height inside a MenuBarExtra window and
+                // collapses to zero, so size it to its content, capped at maxListHeight.
+                .frame(height: min(listHeight, Self.maxListHeight))
             }
         } else if state.scanFailed {
             message("scan.unavailable", symbol: "exclamationmark.circle")
@@ -186,6 +195,11 @@ struct MenuPopover: View {
             }
         }
     }
+}
+
+private struct ListHeightKey: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
 private struct ListenerRow: View {
