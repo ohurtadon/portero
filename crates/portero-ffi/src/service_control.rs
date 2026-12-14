@@ -294,6 +294,7 @@ mod tests {
                 stop: None,
                 env: BTreeMap::new(),
                 redactions: BTreeSet::new(),
+                panel_sources: BTreeSet::new(),
                 stack: false,
                 requires: vec!["db".into()],
                 requires_app: Some("example.app".into()),

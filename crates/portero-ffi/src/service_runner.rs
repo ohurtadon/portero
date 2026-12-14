@@ -14,6 +14,7 @@ pub(crate) struct ApprovedService {
     pub stop: Option<Vec<String>>,
     pub env: BTreeMap<String, String>,
     pub redactions: BTreeSet<String>,
+    pub panel_sources: BTreeSet<PathBuf>,
     pub stack: bool,
     pub requires: Vec<String>,
     pub requires_app: Option<String>,
@@ -35,6 +36,7 @@ pub(crate) fn run(
             &service.id,
             action,
             service.redactions.clone(),
+            service.panel_sources.clone(),
         )
         .map_err(|_| ServiceError::Failed)?;
         let spawned = (|| {
@@ -236,34 +238,28 @@ mod unix {
     }
 
     pub(super) fn stop_group(child: &mut Child, grace: Duration) -> io::Result<()> {
-        if child.try_wait()?.is_some() {
-            return Ok(());
-        }
         let pid = i32::try_from(child.id())
             .ok()
             .and_then(Pid::from_raw)
             .ok_or_else(|| io::Error::other("invalid child group"))?;
-        signal_group(pid, Signal::TERM)?;
         // Retain the unreaped child through escalation to prevent PID/group ID reuse.
-        std::thread::sleep(grace);
-        if let Err(error) = signal_group(pid, Signal::KILL) {
+        // A stop hook can exit the leader while other members of its group are still running.
+        let stopped = kill_process_group(pid, Signal::TERM).and_then(|()| {
+            std::thread::sleep(grace);
+            kill_process_group(pid, Signal::KILL)
+        });
+        if let Err(error) = stopped {
             // Darwin reports EPERM for a group whose last process is an unreaped zombie.
-            if !(cfg!(target_os = "macos")
-                && error.raw_os_error() == Some(libc::EPERM)
-                && child.try_wait()?.is_some())
+            if error != Errno::SRCH
+                && !(cfg!(target_os = "macos")
+                    && error == Errno::PERM
+                    && child.try_wait()?.is_some())
             {
-                return Err(error);
+                return Err(error.into());
             }
         }
         child.wait()?;
         Ok(())
-    }
-
-    fn signal_group(pid: Pid, signal: Signal) -> io::Result<()> {
-        match kill_process_group(pid, signal) {
-            Ok(()) | Err(Errno::SRCH) => Ok(()),
-            Err(error) => Err(error.into()),
-        }
     }
 
     #[cfg(test)]
@@ -284,6 +280,7 @@ mod unix {
                 stop: None,
                 env: BTreeMap::new(),
                 redactions: BTreeSet::new(),
+                panel_sources: BTreeSet::new(),
                 stack: false,
                 requires: vec![],
                 requires_app: None,
@@ -340,6 +337,62 @@ mod unix {
             stop_group(&mut child, Duration::from_millis(10)).unwrap();
             let signal = child.try_wait().unwrap().unwrap().signal();
             assert!(matches!(signal, Some(libc::SIGTERM | libc::SIGKILL)));
+        }
+
+        #[test]
+        #[ignore = "runs only as the process group test fixture"]
+        #[allow(clippy::zombie_processes)]
+        fn group_leader_fixture() {
+            // The descendant stays in the inherited group after this test process exits.
+            Command::new("/bin/sleep").arg("4").spawn().unwrap();
+        }
+
+        #[test]
+        fn stops_descendants_after_the_group_leader_has_exited() {
+            use rustix::event::{PollFd, PollFlags, Timespec, poll};
+            use rustix::process::{WaitId, WaitIdOptions, waitid};
+
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().canonicalize().unwrap();
+            let test = std::env::current_exe().unwrap();
+            let service = fixture(
+                &root,
+                &[
+                    test.to_str().unwrap(),
+                    "--exact",
+                    "service_runner::unix::tests::group_leader_fixture",
+                    "--ignored",
+                ],
+            );
+            let mut leader = Exec::prepare(&service, &service.start)
+                .unwrap()
+                .spawn(Stdio::piped(), Stdio::null())
+                .unwrap();
+            let output = leader.stdout.take().unwrap();
+            let pid = Pid::from_raw(i32::try_from(leader.id()).unwrap()).unwrap();
+            assert!(
+                waitid(
+                    WaitId::Pid(pid),
+                    WaitIdOptions::EXITED | WaitIdOptions::NOWAIT
+                )
+                .unwrap()
+                .is_some()
+            );
+            let mut readable = [PollFd::new(&output, PollFlags::HUP)];
+            let immediate = Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            assert_eq!(poll(&mut readable, Some(&immediate)).unwrap(), 0);
+            stop_group(&mut leader, Duration::from_millis(10)).unwrap();
+            assert!(leader.wait().unwrap().success());
+            // Only closing the descendant's inherited pipe can produce hangup.
+            let timeout = Timespec {
+                tv_sec: 1,
+                tv_nsec: 0,
+            };
+            assert_eq!(poll(&mut readable, Some(&timeout)).unwrap(), 1);
+            assert!(readable[0].revents().contains(PollFlags::HUP));
         }
     }
 }

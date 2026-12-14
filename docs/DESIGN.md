@@ -301,7 +301,7 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 - Nothing leaves the machine: no network except HTTP probing on `127.0.0.1` and the Docker socket.
 - The socket only accepts the same user; state files are `0600`/`0700`.
 - `env` values and `secret` blocks are never written to logs, nor printed by the CLI without an explicit `--reveal` (the CLI is run by the user; MCP has no such option).
-- Service output passes through a local redactor before it reaches the private log files (`0600`, under directories with mode `0700`). The filter covers literal manifest environment values, hidden panel values and recognized sensitive argument values, including when they span reads.
+- Service output passes through a local redactor before it reaches the private log files (`0600`, under directories with mode `0700`). The filter covers literal manifest environment values, hidden panel values and recognized sensitive argument values, including when they span reads. The writer checks the current manifest and panel sources after each read, remembers the literals it has seen, and withholds output while it cannot read or validate a required source.
 - Command lines may carry secrets (`--token=…`). The core provides an argument list for display and export that masks values for common sensitive names (`token`, `key`, `secret`, `password`). It matches names case-insensitively, including names such as `api-key` and `clientSecret`, in inline assignments and flags with separate values. The interface also truncates command lines.
 
 ## 9. Distribution and platform

@@ -5,9 +5,11 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
-use aho_corasick::{AhoCorasickBuilder, MatchKind};
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+use crate::manifests::refreshed_panel_secrets;
 
 const ROTATE_BYTES: u64 = 5 * 1024 * 1024;
 const TAIL_BYTES: u64 = 256 * 1024;
@@ -26,6 +28,7 @@ struct LogInit {
     service: String,
     action: LogAction,
     redactions: BTreeSet<String>,
+    panel_sources: BTreeSet<PathBuf>,
 }
 
 /// Handles the app's internal redacting pipe before initializing its SwiftUI scenes.
@@ -48,7 +51,7 @@ pub fn run_service_log_worker() -> Option<i32> {
         }
         let mut config = vec![0; length as usize];
         input.read_exact(&mut config)?;
-        let config: LogInit =
+        let mut config: LogInit =
             serde_json::from_slice(&config).map_err(|_| io::Error::other("invalid log setup"))?;
         let path = LogPath::local(&config.repository, &config.service)?;
         let mut log = path.writer()?;
@@ -57,7 +60,12 @@ pub fn run_service_log_worker() -> Option<i32> {
         ack.write_all(b"1")?;
         ack.flush()?;
         drop(ack);
-        redact(input, &config.redactions, |bytes| log.append(bytes))
+        redact(
+            input,
+            config.redactions,
+            || refreshed_panel_secrets(&config.repository, &mut config.panel_sources),
+            |bytes| log.append(bytes),
+        )
     })();
     Some(i32::from(result.is_err()))
 }
@@ -67,12 +75,14 @@ pub(crate) fn capture(
     service: &str,
     action: LogAction,
     redactions: BTreeSet<String>,
+    panel_sources: BTreeSet<PathBuf>,
 ) -> io::Result<(Child, io::PipeWriter)> {
     let config = serde_json::to_vec(&LogInit {
         repository: repository.into(),
         service: service.into(),
         action,
         redactions,
+        panel_sources,
     })
     .map_err(|_| io::Error::other("could not set up log worker"))?;
     let length = u32::try_from(config.len())
@@ -340,25 +350,50 @@ fn digest(bytes: &[u8]) -> String {
 
 fn redact(
     mut input: impl Read,
-    values: &BTreeSet<String>,
+    mut values: BTreeSet<String>,
+    mut refresh: impl FnMut() -> io::Result<BTreeSet<String>>,
     mut emit: impl FnMut(&[u8]) -> io::Result<()>,
 ) -> io::Result<()> {
-    let longest = values.iter().map(String::len).max().unwrap_or(1).max(1);
-    let patterns = values.iter().filter(|value| !value.is_empty());
-    let matcher = AhoCorasickBuilder::new()
-        .match_kind(MatchKind::LeftmostLongest)
-        .build(patterns)
-        .map_err(io::Error::other)?;
+    values.remove("");
+    let mut matcher = build_matcher(&values)?;
     let mut buffer = Vec::new();
     let mut sanitized = Vec::new();
     let mut chunk = [0; 8192];
+    let mut withheld = false;
     loop {
         let length = input.read(&mut chunk)?;
+        // Read panel sources after receiving bytes so a credential published by the service
+        // before it printed the value is included. Keep older literals for buffered output.
+        let Ok(mut current) = refresh() else {
+            buffer.clear();
+            if !withheld {
+                emit(b"[redacted]\n")?;
+                withheld = true;
+            }
+            if length == 0 {
+                return Ok(());
+            }
+            continue;
+        };
+        withheld = false;
+        current.remove("");
+        let count = values.len();
+        values.extend(current);
+        if values.len() != count {
+            if values.iter().map(String::len).sum::<usize>() > CONFIG_LIMIT as usize {
+                emit(b"[redacted]\n")?;
+                io::copy(&mut input, &mut io::sink())?;
+                return Ok(());
+            }
+            matcher = build_matcher(&values)?;
+        }
         buffer.extend_from_slice(&chunk[..length]);
         let safe_end = if length == 0 {
             buffer.len()
         } else {
-            buffer.len().saturating_sub(longest - 1)
+            buffer
+                .len()
+                .saturating_sub(matcher.max_pattern_len().saturating_sub(1))
         };
         let mut written = 0;
         for found in matcher.find_iter(&buffer) {
@@ -383,8 +418,17 @@ fn redact(
     }
 }
 
+fn build_matcher(values: &BTreeSet<String>) -> io::Result<AhoCorasick> {
+    AhoCorasickBuilder::new()
+        .match_kind(MatchKind::LeftmostLongest)
+        .build(values)
+        .map_err(io::Error::other)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
+
     use super::*;
 
     struct Chunked<'a>(&'a [u8]);
@@ -396,13 +440,76 @@ mod tests {
         }
     }
 
+    struct PanelOutput {
+        panel: PathBuf,
+        reads: VecDeque<(Option<&'static str>, &'static [u8])>,
+    }
+
+    impl Read for PanelOutput {
+        fn read(&mut self, target: &mut [u8]) -> io::Result<usize> {
+            let Some((update, mut output)) = self.reads.pop_front() else {
+                return Ok(0);
+            };
+            if let Some(update) = update {
+                fs::write(&self.panel, update)?;
+            }
+            output.read(target)
+        }
+    }
+
+    #[test]
+    fn reads_generated_and_rotated_panel_secrets_before_persisting_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        fs::write(
+            root.join("portero.json"),
+            r#"{"version":1,"services":[],"panels":[{"id":"example","title":"Example","source":"panel.json"}]}"#,
+        )
+        .unwrap();
+        let input = PanelOutput {
+            panel: root.join("panel.json"),
+            reads: VecDeque::from([
+                (None, b"unverified output\n".as_slice()),
+                (
+                    Some(r#"[{"type":"secret","label":"Key","value":"fixture-first"}]"#),
+                    b"listening fixture-first\n",
+                ),
+                (
+                    Some(
+                        r#"[{"type":"table","columns":["Key"],"rows":[["fixture-second"]],"secret_columns":["Key"]}]"#,
+                    ),
+                    b"rotated fixture-first fixture-second\n",
+                ),
+                (Some("["), b"discard while the source is invalid\n"),
+                (Some("[]"), b"ready fixture-second\n"),
+            ]),
+        };
+        let mut output = Vec::new();
+        let mut sources = BTreeSet::new();
+        redact(
+            input,
+            BTreeSet::new(),
+            || refreshed_panel_secrets(&root, &mut sources),
+            |chunk| output.write_all(chunk),
+        )
+        .unwrap();
+        let output = String::from_utf8(output).unwrap();
+        assert!(!output.contains("fixture-"));
+        assert!(!output.contains("unverified"));
+        assert!(!output.contains("discard"));
+        assert!(output.contains("listening [redacted]"));
+        assert!(output.contains("rotated [redacted] [redacted]"));
+        assert!(output.contains("ready [redacted]"));
+    }
+
     #[test]
     fn redacts_overlapping_literals_even_across_reads() {
         let values = BTreeSet::from(["abc".into(), "abcdef".into(), "second value".into()]);
         let mut output = Vec::new();
         redact(
             Chunked(b"before abcdef abc second value after"),
-            &values,
+            values,
+            || Ok(BTreeSet::new()),
             |chunk| output.write_all(chunk),
         )
         .unwrap();
@@ -412,9 +519,12 @@ mod tests {
     #[test]
     fn empty_redaction_list_preserves_output() {
         let mut output = Vec::new();
-        redact(Chunked(b"example"), &BTreeSet::new(), |chunk| {
-            output.write_all(chunk)
-        })
+        redact(
+            Chunked(b"example"),
+            BTreeSet::new(),
+            || Ok(BTreeSet::new()),
+            |chunk| output.write_all(chunk),
+        )
         .unwrap();
         assert_eq!(output, b"example");
     }

@@ -612,11 +612,13 @@ mod tests {
         .unwrap();
         let before = received.recv_timeout(DEADLINE).unwrap();
         assert_eq!(before.snapshot.unwrap().projects[0].name, "Before");
+        let edited = root.join("portero.json.next");
         fs::write(
-            &manifest,
+            &edited,
             r#"{"version":1,"project":{"name":"After"},"services":[]}"#,
         )
         .unwrap();
+        fs::rename(edited, manifest).unwrap();
         let after = received.recv_timeout(DEADLINE).unwrap();
         assert_eq!(after.snapshot.unwrap().projects[0].name, "After");
         session.stop();

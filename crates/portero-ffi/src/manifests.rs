@@ -272,6 +272,7 @@ impl AppManifests {
             stop: service.stop.clone(),
             env: service.env.values().clone(),
             redactions,
+            panel_sources: loaded.panel_sources().cloned().collect(),
             stack: matches!(service.kind, ServiceKind::Stack),
             requires: service.requires.clone(),
             requires_app: service.requires_app.clone(),
@@ -375,7 +376,83 @@ fn read_file(files: &Dir, path: &Path, budget: &mut u64) -> io::Result<String> {
     Ok(text)
 }
 
+fn read_panel(files: &Dir, path: &Path, budget: &mut u64) -> io::Result<Vec<Block>> {
+    let text = read_file(files, path, budget)?;
+    parse_panel_blocks(&text).map_err(|_| io::Error::other("invalid panel source"))
+}
+
+pub(crate) fn refreshed_panel_secrets(
+    root: &Path,
+    sources: &mut BTreeSet<PathBuf>,
+) -> io::Result<BTreeSet<String>> {
+    if root.canonicalize()? != root {
+        return Err(io::Error::other("manifest repository changed"));
+    }
+    let loaded = load(root)
+        .and_then(Result::ok)
+        .ok_or_else(|| io::Error::other("manifest unavailable"))?;
+    let mut source_bytes = sources
+        .iter()
+        .map(|source| source.as_os_str().len() as u64 + 1)
+        .sum::<u64>();
+    for source in loaded.panel_sources() {
+        if !sources.contains(source) {
+            source_bytes += source.as_os_str().len() as u64 + 1;
+            if source_bytes > FILE_LIMIT {
+                return Err(io::Error::other("panel source history exceeds size limit"));
+            }
+            sources.insert(source.clone());
+        }
+    }
+    let mut budget = FILE_LIMIT;
+    let mut secrets = BTreeSet::new();
+    for blocks in loaded
+        .manifest
+        .manifest()
+        .panels
+        .iter()
+        .filter_map(|panel| panel.blocks.as_deref())
+    {
+        collect_panel_secrets(blocks, &mut secrets);
+    }
+    for source in sources.iter() {
+        let blocks = read_panel(&loaded.files, source, &mut budget)?;
+        collect_panel_secrets(&blocks, &mut secrets);
+    }
+    Ok(secrets)
+}
+
+fn collect_panel_secrets(blocks: &[Block], secrets: &mut BTreeSet<String>) {
+    for block in blocks {
+        match block {
+            Block::Secret { value, .. } => {
+                secrets.insert(value.clone());
+            }
+            Block::Table {
+                columns,
+                rows,
+                secret_columns,
+            } => {
+                for (index, name) in columns.iter().enumerate() {
+                    if secret_columns.contains(name) {
+                        secrets.extend(rows.iter().map(|row| row[index].clone()));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 impl Loaded {
+    fn panel_sources(&self) -> impl Iterator<Item = &PathBuf> {
+        self.manifest
+            .manifest()
+            .panels
+            .iter()
+            .filter_map(|panel| panel.source.as_ref())
+    }
+
     fn project(
         &self,
         records: &Result<TrustRecords, ManifestActionError>,
@@ -406,8 +483,7 @@ impl Loaded {
                 let source = panel
                     .source
                     .as_ref()
-                    .and_then(|path| read_file(&self.files, path, &mut budget).ok())
-                    .and_then(|text| parse_panel_blocks(&text).ok());
+                    .and_then(|path| read_panel(&self.files, path, &mut budget).ok());
                 let blocks = panel.blocks.as_deref().or(source.as_deref());
                 ManifestPanel {
                     id: panel.id.clone(),
