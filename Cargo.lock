@@ -1224,7 +1224,7 @@ dependencies = [
 
 [[package]]
 name = "portinel-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "portinel-core",
  "portinel-daemon",
@@ -1237,7 +1237,7 @@ dependencies = [
 
 [[package]]
 name = "portinel-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "listeners",
  "scraper",
@@ -1251,7 +1251,7 @@ dependencies = [
 
 [[package]]
 name = "portinel-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bollard",
  "portinel-core",
@@ -1267,7 +1267,7 @@ dependencies = [
 
 [[package]]
 name = "portinel-ffi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "aho-corasick",
  "cap-std",
@@ -1287,7 +1287,7 @@ dependencies = [
 
 [[package]]
 name = "portinel-manifest"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "schemars",
  "serde",
