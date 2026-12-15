@@ -2,8 +2,7 @@ cask "portero" do
   version "@VERSION@"
   sha256 "@SHA256@"
 
-  url "https://github.com/ohurtadon/portero/releases/download/v#{version}/Portero-#{version}.dmg",
-      verified: "github.com/ohurtadon/portero/"
+  url "https://github.com/ohurtadon/portero/releases/download/v#{version}/Portero-#{version}.dmg"
   name "Portero"
   desc "Menu bar app that shows which dev servers listen on your ports"
   homepage "https://ohurtadon.github.io/portero/"

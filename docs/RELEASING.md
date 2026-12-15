@@ -60,7 +60,9 @@ The cask lives in its own repository, `ohurtadon/homebrew-tap` (decision D8 in t
 
 Things to check the first time:
 
-- Homebrew 7 refuses to load a cask from a tap you have not trusted: it stops with `Refusing to load cask ... from untrusted tap` and suggests `brew trust ohurtadon/tap`. The tap's README says so; the install instructions in this repository's README and on the site must say so too, and the plan item stays open until they do.
+- Homebrew 7 asks you to trust the cask the first time: after tapping it prints `Do you want to proceed with the trust change? [y/n]`, and `y` records `Trusted cask ohurtadon/tap/portero`. Where it cannot ask (a script, `brew audit`) it refuses with `Refusing to load cask ... from untrusted tap` and suggests `brew trust ohurtadon/tap`. The tap's README says so; the install instructions in this repository's README and on the site must say so too, and the plan item stays open until they do.
+- The cask has no `verified:` argument in its `url`: Homebrew 7 deprecates it and warns on every install. The template and the cask in the tap must not bring it back.
+- A second macOS user cannot share your Homebrew: `/opt/homebrew/var/homebrew/locks` and `Library/Taps` belong to the user who installed it and the group cannot write to them. For the clean-Mac check, give that user its own prefix (`git clone https://github.com/Homebrew/brew ~/homebrew`, then `eval "$(~/homebrew/bin/brew shellenv)"` in its `~/.zprofile`). The app still goes to `/Applications`, which the `admin` group can write, and the link to `portero` lands in `~/homebrew/bin`. Homebrew prints `Tier 3` and bottle warnings for that prefix; they are not failures. Delete the user when done.
 - The cask links `portero` into Homebrew's `bin` (`/opt/homebrew/bin` on Apple silicon). A graphical app that launches an agent may not have it on its `PATH`; the agent guide covers registering the absolute path.
 - Settings can also link `portero` into `/usr/local/bin`. Both links point at the same helper, so having both does no harm.
 
