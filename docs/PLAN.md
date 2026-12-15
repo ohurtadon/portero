@@ -6,7 +6,7 @@ How Portinel goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. 
 
 | Milestone | Status |
 |---|---|
-| M0 · Repository bootstrap | In progress |
+| M0 · Repository bootstrap | Complete |
 | M1 · Core and CLI (design v0) | Complete |
 | M2 · Menu bar app (design v1) | In progress |
 | M3 · Manifest and trust (design v2) | In progress |
@@ -17,7 +17,7 @@ Update this table, and the task checkboxes, in the same pull request that comple
 
 ## How to work
 
-- Finish one milestone before starting the next. Within each milestone, merge the PR blocks below in order unless a block is explicitly independent. Keep the existing deferral of the M0 ruleset change.
+- Finish one milestone before starting the next. Within each milestone, merge the PR blocks below in order unless a block is explicitly independent.
 - Open one PR per coherent deliverable against `main`. Include the code, tests, documentation, and CI changes needed to verify that deliverable together. Split a block if it becomes hard to review or changes a trust boundary that needs its own verification.
 - Name the PR block and its completed checklist items in the description. After local validation passes, open the PR ready for review, request Codex Code Review, and wait for the review of the current commit, as described in [`close-task`](../.claude/skills/close-task/SKILL.md).
 - A milestone is done only when its **Done when** list holds and CI is green.
@@ -36,7 +36,7 @@ Goal: an empty but complete workspace where CI checks every PR.
 - [x] `.github/workflows/ci.yml`: on pull requests and pushes to `main`; jobs `fmt`, `clippy`, `test` on `macos-latest`, plus `test` on `ubuntu-latest` for `portinel-core` and `portinel-manifest`. Use `permissions: contents: read`. Pin actions to full commit SHAs.
 - [x] `.github/dependabot.yml` for `cargo` and `github-actions`, weekly.
 - [x] `.github/ISSUE_TEMPLATE/` with `bug.yml` and `feature.yml`, and `.github/pull_request_template.md` (what, why, how it was tested, design section touched).
-- [ ] After the first green CI run: add the CI jobs (`fmt`, `clippy`, `test (macOS)`, `test (Linux)`, `harness`) as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset).
+- [x] After the first green CI run: add the CI jobs (`fmt`, `clippy`, `test (macOS)`, `test (Linux)`, `harness`) as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset). Done with the owner's approval in December 2026, together with the jobs added since (`build app (macOS)`, `licenses`): every job of the CI workflow is required, pinned to the GitHub Actions app so another integration cannot report them. Branches need not be up to date with `main` before merging. The Audit and Pages workflows are not required: they only run for some changes.
 
 **Done when**: a PR with a trivial change runs every CI job and cannot be merged while one fails.
 
