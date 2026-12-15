@@ -383,28 +383,34 @@ struct ManifestReviewView: View {
     var body: some View {
         if let review = model.manifestReview {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: review.root)
+                Text(verbatim: review.location)
                     .font(.headline)
                     .textSelection(.enabled)
                 Text("manifest.review-explanation")
+                if review.hiddenChange {
+                    Label("manifest.hidden-change", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
                 Divider()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        ForEach(changedIDs(in: review), id: \.self) { id in
+                        ForEach(review.entries, id: \.id) { entry in
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(verbatim: id).font(.headline)
-                                if let previous = review.previous?.first(where: { $0.id == id }) {
+                                HStack {
+                                    Text(verbatim: entry.id).font(.headline)
+                                    if review.previouslyApproved && !entry.changed {
+                                        Text("manifest.unchanged").foregroundStyle(.secondary)
+                                    }
+                                }
+                                if entry.changed, let previous = entry.previous {
                                     summary(previous, label: "manifest.previous")
                                 }
-                                if let current = review.current.first(where: { $0.id == id }) {
-                                    summary(current, label: "manifest.current")
+                                if let current = entry.current {
+                                    execution(current)
                                 } else {
                                     Text("manifest.removed").foregroundStyle(.secondary)
                                 }
                             }
-                        }
-                        if review.previous != nil && changedIDs(in: review).isEmpty {
-                            Text("manifest.hidden-change").foregroundStyle(.secondary)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -430,11 +436,31 @@ struct ManifestReviewView: View {
         }
     }
 
-    private func changedIDs(in review: ManifestReview) -> [String] {
-        let previous = review.previous ?? []
-        return Set((previous + review.current).map(\.id)).sorted().filter { id in
-            previous.first { $0.id == id } != review.current.first { $0.id == id }
+    /// The exact fields that will run, already escaped by the Rust layer.
+    private func execution(_ entry: ReviewedExecution) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("manifest.current").fontWeight(.semibold)
+            LabeledContent("manifest.kind") { Text(entry.stack ? "manifest.stack" : "manifest.process") }
+            LabeledContent("manifest.directory") { exact(entry.directory) }
+            LabeledContent("manifest.start") { exact(entry.start) }
+            if let stop = entry.stop { LabeledContent("manifest.stop") { exact(stop) } }
+            if !entry.environment.isEmpty {
+                LabeledContent("manifest.environment") {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(entry.environment, id: \.name) { variable in
+                            exact("\(variable.name)=\(variable.value)")
+                        }
+                    }
+                }
+            }
         }
+        .font(.caption)
+        .padding(8)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+    }
+
+    private func exact(_ value: String) -> some View {
+        Text(verbatim: value).monospaced().textSelection(.enabled)
     }
 
     private func summary(_ entry: ExecutionSummary, label: LocalizedStringKey) -> some View {

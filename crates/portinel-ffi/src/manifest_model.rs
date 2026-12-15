@@ -35,17 +35,62 @@ pub struct ExecutionSummary {
     pub environment_keys: Vec<String>,
 }
 
-/// Exact manifest revision and safe command comparison presented for approval.
+/// One environment override exactly as it will be passed, escaped for display.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct ReviewedVariable {
+    /// Escaped variable name.
+    pub name: String,
+    /// Escaped value in double quotes.
+    pub value: String,
+}
+
+/// Exact execution fields of one declaration, shown only in the approval review.
+///
+/// Nothing is masked: approval must show what will run. Quotes, backslashes, control characters
+/// and invisible or bidirectional formatting characters are escaped so the text cannot disguise
+/// an argument.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct ReviewedExecution {
+    /// Whether the declaration is a stack.
+    pub stack: bool,
+    /// Escaped repository-relative working directory.
+    pub directory: String,
+    /// Escaped start argument array.
+    pub start: String,
+    /// Escaped stop argument array.
+    pub stop: Option<String>,
+    /// Environment overrides in sorted order.
+    pub environment: Vec<ReviewedVariable>,
+}
+
+/// One declaration in the approval review.
+#[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
+pub struct ReviewEntry {
+    /// Escaped declaration ID.
+    pub id: String,
+    /// Whether the masked comparison shows a change, an addition or a removal.
+    pub changed: bool,
+    /// Last approved fields, masked as stored, when present.
+    pub previous: Option<ExecutionSummary>,
+    /// Exact current fields; absent when the declaration was removed.
+    pub current: Option<ReviewedExecution>,
+}
+
+/// Exact manifest revision and its execution fields presented for approval.
 #[derive(Clone, Debug, Eq, PartialEq, uniffi::Record)]
 pub struct ManifestReview {
-    /// Canonical project root.
+    /// Canonical project root, used to approve.
     pub root: String,
+    /// Escaped project root for display.
+    pub location: String,
     /// Hash of the version shown for review.
     pub revision: String,
-    /// Last approved execution fields, when present.
-    pub previous: Option<Vec<ExecutionSummary>>,
-    /// Current execution fields.
-    pub current: Vec<ExecutionSummary>,
+    /// An earlier revision of this repository was approved.
+    pub previously_approved: bool,
+    /// The executable fields changed only in values the stored comparison masks.
+    pub hidden_change: bool,
+    /// Every current and removed declaration: visible changes first, then by ID.
+    pub entries: Vec<ReviewEntry>,
 }
 
 /// Declared endpoint and the matching observed local listener, if any.

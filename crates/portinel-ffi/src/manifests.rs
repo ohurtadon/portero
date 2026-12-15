@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -14,7 +15,8 @@ use portinel_manifest::{
 use crate::favorites::project_scope;
 use crate::manifest_model::{
     ExecutionSummary, ManifestEndpoint, ManifestLocation, ManifestPanel, ManifestReview,
-    ManifestService, ManifestView, PanelBlock, PanelCell, PanelTone, TrustStatus,
+    ManifestService, ManifestView, PanelBlock, PanelCell, PanelTone, ReviewEntry,
+    ReviewedExecution, ReviewedVariable, TrustStatus,
 };
 use crate::model::{MenuGroup, MenuState};
 use crate::service_control::{ServiceError, ServiceState};
@@ -178,12 +180,38 @@ impl AppManifests {
     ) -> Result<ManifestReview, ManifestActionError> {
         let current = self.current(root, expected)?;
         let records = self.records()?;
-        let previous = records.get(root).map(|record| record.reviewed.clone());
+        let record = records.get(root);
+        let previous = record.map_or(&[][..], |record| record.reviewed.as_slice());
+        let masked = executions(&current.manifest);
+        let exact = reviewed_executions(&current.manifest);
+        let ids: BTreeSet<&str> = previous
+            .iter()
+            .map(|entry| entry.id.as_str())
+            .chain(exact.keys().copied())
+            .collect();
+        let mut entries: Vec<_> = ids
+            .into_iter()
+            .map(|id| {
+                let before = previous.iter().find(|entry| entry.id == id);
+                let after = masked.iter().find(|entry| entry.id == id);
+                ReviewEntry {
+                    id: escape(id),
+                    changed: record.is_none() || before != after,
+                    previous: before.cloned(),
+                    current: exact.get(id).cloned(),
+                }
+            })
+            .collect();
+        // Stable sort keeps ID order within each group.
+        entries.sort_by_key(|entry| !entry.changed);
         Ok(ManifestReview {
             root: root.into(),
+            location: escape(root),
             revision: expected.into(),
-            previous,
-            current: executions(&current.manifest),
+            previously_approved: record.is_some(),
+            hidden_change: record.is_some_and(|record| record.hash != expected)
+                && entries.iter().all(|entry| !entry.changed),
+            entries,
         })
     }
 
@@ -523,15 +551,10 @@ fn executions(manifest: &ValidatedManifest) -> Vec<ExecutionSummary> {
         .enumerate()
         .map(|(index, service)| {
             let mask = |args: &[String]| CommandLine::from(args.to_vec()).masked_arguments();
-            let directory = manifest
-                .service_directory(index)
-                .and_then(|path| path.strip_prefix(manifest.repository()).ok())
-                .filter(|path| !path.as_os_str().is_empty())
-                .unwrap_or_else(|| Path::new("."));
             ExecutionSummary {
                 id: service.id.clone(),
                 stack: matches!(service.kind, ServiceKind::Stack),
-                directory: directory.to_string_lossy().into_owned(),
+                directory: relative_directory(manifest, index),
                 start: mask(&service.start),
                 stop: service.stop.as_deref().map(mask),
                 environment_keys: service.env.values().keys().cloned().collect(),
@@ -540,6 +563,98 @@ fn executions(manifest: &ValidatedManifest) -> Vec<ExecutionSummary> {
         .collect();
     summaries.sort_unstable_by(|a, b| a.id.cmp(&b.id));
     summaries
+}
+
+/// The exact execution fields of each service by ID, escaped for the approval review.
+fn reviewed_executions(manifest: &ValidatedManifest) -> BTreeMap<&str, ReviewedExecution> {
+    manifest
+        .manifest()
+        .services
+        .iter()
+        .enumerate()
+        .map(|(index, service)| {
+            let execution = ReviewedExecution {
+                stack: matches!(service.kind, ServiceKind::Stack),
+                directory: escape(&relative_directory(manifest, index)),
+                start: escape_arguments(&service.start),
+                stop: service.stop.as_deref().map(escape_arguments),
+                environment: service
+                    .env
+                    .values()
+                    .iter()
+                    .map(|(name, value)| ReviewedVariable {
+                        name: escape(name),
+                        value: format!("\"{}\"", escape(value)),
+                    })
+                    .collect(),
+            };
+            (service.id.as_str(), execution)
+        })
+        .collect()
+}
+
+fn relative_directory(manifest: &ValidatedManifest, index: usize) -> String {
+    manifest
+        .service_directory(index)
+        .and_then(|path| path.strip_prefix(manifest.repository()).ok())
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Formats an argument array as a list of double-quoted, escaped strings.
+fn escape_arguments(arguments: &[String]) -> String {
+    let quoted: Vec<_> = arguments
+        .iter()
+        .map(|argument| format!("\"{}\"", escape(argument)))
+        .collect();
+    format!("[{}]", quoted.join(", "))
+}
+
+/// Escapes text so that every character that runs is visible: quotes and backslashes, control
+/// characters, whitespace other than the space, and invisible or bidirectional formatting.
+fn escape(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '"' => escaped.push_str("\\\""),
+            '\\' => escaped.push_str("\\\\"),
+            '\n' => escaped.push_str("\\n"),
+            '\r' => escaped.push_str("\\r"),
+            '\t' => escaped.push_str("\\t"),
+            character if hidden(character) => {
+                let _ = write!(escaped, "\\u{{{:04x}}}", u32::from(character));
+            }
+            character => escaped.push(character),
+        }
+    }
+    escaped
+}
+
+fn hidden(character: char) -> bool {
+    character.is_control()
+        || (character.is_whitespace() && character != ' ')
+        || matches!(
+            character,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180B}'..='\u{180F}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{202A}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FE00}'..='\u{FE0F}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF0}'..='\u{FFFB}'
+                | '\u{E0000}'..='\u{E0FFF}'
+        )
 }
 
 fn services(manifest: &ValidatedManifest, live: Option<&ProjectGroup>) -> Vec<ManifestService> {
