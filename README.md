@@ -3,7 +3,7 @@
 A macOS menu bar app that shows what is listening on your machine's ports, grouped by project, with the context that projects declare (`portero.json`) and that AI coding agents add over MCP.
 
 - Core, daemon and CLI in **Rust**; interface in **SwiftUI** (`MenuBarExtra`), bridged with UniFFI.
-- Status: the app, the CLI, `portero.json` manifests and the agent integration all work today, built from source. The first signed release is still on its way.
+- Status: the app, the CLI, `portero.json` manifests and the agent integration all work today. The signed and notarized app is on [GitHub Releases](https://github.com/ohurtadon/portero/releases) and in Homebrew.
 
 Design document: [`docs/DESIGN.md`](docs/DESIGN.md). Development plan: [`docs/PLAN.md`](docs/PLAN.md).
 
@@ -17,11 +17,13 @@ Portero needs macOS 14 (Sonoma) or later and runs on Apple silicon and Intel.
 
 | Way | Status |
 |---|---|
-| Disk image from [GitHub Releases](https://github.com/ohurtadon/portero/releases): open it and drag Portero to Applications. | Signed and notarized; waits for the first release. |
-| Homebrew: `brew install --cask ohurtadon/tap/portero` installs the app and the `portero` command. | Planned for the first release. |
+| Disk image from [GitHub Releases](https://github.com/ohurtadon/portero/releases): open it and drag Portero to Applications. | Signed and notarized. |
+| Homebrew: `brew install --cask ohurtadon/tap/portero` installs the app and the `portero` command. | Available. |
 | Build from source (below). | Works today. |
 
-Until the first release, [build the menu bar app](#build-the-menu-bar-app) and, for the `portero` command, run:
+The first time you install with Homebrew, it asks `Do you want to proceed with the trust change? [y/n]`: answer `y`. The cask links the `portero` command into Homebrew's `bin` directory.
+
+To build from source, [build the menu bar app](#build-the-menu-bar-app) and, for the `portero` command alone, run:
 
 ```sh
 cargo install --locked --path crates/portero-cli
