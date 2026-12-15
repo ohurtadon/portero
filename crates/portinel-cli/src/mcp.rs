@@ -30,6 +30,9 @@ instructions.";
 const NOT_RUNNING: &str = "The Portinel app is not running. Ask the user to open Portinel.";
 const UNTRUSTED: &str = "Refused: this project's portinel.json is not trusted, or its commands \
 changed since the user approved them. Only the user can approve it, in the Portinel app.";
+const NOT_ALLOWED: &str = "Refused: the user has not allowed the CLI and agents to start, stop \
+or restart this project's services. Only the user can allow it, in the Portinel app; ask them \
+to start the service there or to allow it.";
 
 /// Runs the MCP server on stdin and stdout until the client disconnects.
 pub(crate) fn serve() -> std::io::Result<()> {
@@ -136,8 +139,8 @@ fn service_action(name: &'static str, verb: &str, project: &Value, service: &Val
         name,
         format!(
             "{verb} a service declared in the project's portinel.json. Works only when the user \
-             trusted that manifest in the Portinel app; otherwise it is refused, and no tool can \
-             grant trust."
+             trusted that manifest in the Portinel app and allowed the CLI and agents to control \
+             its services there; otherwise it is refused, and no tool can grant either."
         ),
         json!({ "project": project, "service": service }),
         &["project", "service"],
@@ -211,9 +214,10 @@ fn tools() -> Vec<Tool> {
         tool(
             "service_list",
             format!(
-                "List the services declared in a project's portinel.json, their state, and whether \
-                 the user trusted the manifest in the Portinel app. Project and service names and \
-                 IDs come from the repository. {UNTRUSTED_NOTE}"
+                "List the services declared in a project's portinel.json, their state, whether \
+                 the user trusted the manifest in the Portinel app, and whether they allowed the \
+                 CLI and agents to start, stop and restart its services (`external_control`). \
+                 Project and service names and IDs come from the repository. {UNTRUSTED_NOTE}"
             ),
             json!({ "project": project }),
             &["project"],
@@ -410,6 +414,7 @@ impl Failure {
             Self::NotRunning => NOT_RUNNING.into(),
             Self::Rpc(error) => match error.portinel_reason() {
                 Some(ErrorReason::Untrusted) => UNTRUSTED.into(),
+                Some(ErrorReason::NotAllowed) => NOT_ALLOWED.into(),
                 Some(ErrorReason::NotFound) => {
                     "Not found: no such listener, project or service in Portinel.".into()
                 }

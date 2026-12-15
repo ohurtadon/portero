@@ -38,7 +38,7 @@ The `$schema` line gives editors completion and validation. The [JSON Schema](..
 | `cwd` | no | Working directory, relative to the repository root (default `.`). It must stay inside the repository. |
 | `port` | no | Port the service listens on. |
 | `url` | no | Link to open (`http` or `https` only). |
-| `env` | no | Extra environment variables. Their values are never shown in the interface or written to logs. |
+| `env` | no | Extra environment variables. Their values are shown only in the trust review, where the user approves exactly what will run, and are never written to logs. |
 | `requires` | no | IDs of services that must be running before this one starts. |
 | `requires_app` | no | A macOS app (name or bundle ID, such as `Docker`) that must be running. |
 | `components` | no | For stacks: the parts it brings up, each with `id`, `name`, `port` and an optional `url`. |
@@ -119,11 +119,13 @@ Agents use the same blocks in [annotations](AGENTS_INTEGRATION.md#annotations).
 
 ## Trust
 
-The first time Portinel sees a manifest, its Start buttons are disabled. Open the menu, select **Review Trust** on the project, and check the commands, working directories and environment variable names (sensitive arguments are masked). Approving records a digest of the executable fields (`id`, `kind`, `cwd`, `start`, `stop` and `env` of each service) for that repository.
+The first time Portinel sees a manifest, its Start buttons are disabled. Open the menu, select **Review Trust** on the project, and check the commands, working directories and environment variables. Everything appears exactly as it will run, with nothing masked and invisible characters escaped, so a command cannot hide behind a value that looks like a token. Approving records a digest of the executable fields (`id`, `kind`, `cwd`, `start`, `stop` and `env` of each service) for that repository.
 
 If any of those fields change, for example after a pull or when an agent edits the file, the project goes back to needing review. Names, URLs, ports and panels can change freely.
 
-Only you can grant trust, in the app. The CLI, the socket and MCP can read the manifest and act on trusted services, but have no way to approve one.
+Only you can grant trust, in the app. The CLI, the socket and MCP can read the manifest, but have no way to approve one.
+
+Trust covers the manifest, not the code its commands call: a script such as `./scripts/dev.sh` or a `package.json` script can change without a new review. That is why the `portinel` CLI and agents (MCP) cannot start, stop or restart a project's services until you turn on **Allow the CLI and agents to start and stop these services** under the trusted project in the menu. Turn it on for projects whose scripts you are happy for an agent to run. It stays on when you approve a new revision of the manifest, and only you can change it, in the app.
 
 ## Checking a manifest
 

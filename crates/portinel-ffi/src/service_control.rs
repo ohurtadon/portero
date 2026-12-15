@@ -40,6 +40,10 @@ pub enum ServiceError {
     /// The executable fields changed or no private approval matches.
     #[error("manifest requires approval")]
     Untrusted,
+    /// The request came from the socket and the user has not allowed the CLI and agents to
+    /// control this project's services.
+    #[error("external control is not allowed")]
+    NotAllowed,
     /// A required service is absent or has yet to start.
     #[error("a required service is unavailable")]
     DependencyUnavailable,

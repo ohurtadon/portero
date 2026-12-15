@@ -1,30 +1,35 @@
 //! Redaction of sensitive values in process argument lists.
 
+use std::ops::Range;
+
 const REDACTED: &str = "[redacted]";
 
 pub(crate) fn mask_arguments(arguments: &[String]) -> Vec<String> {
     classified_arguments(arguments)
-        .map(|(argument, separate, assignment)| {
-            if separate {
-                REDACTED.into()
-            } else if let Some(offset) = assignment {
-                format!("{}{REDACTED}", &argument[..offset])
-            } else {
-                argument.into()
+        .map(|argument| {
+            let mut masked = String::with_capacity(argument.text.len());
+            let mut end = 0;
+            for range in &argument.ranges {
+                masked.push_str(&argument.text[end..range.start]);
+                masked.push_str(REDACTED);
+                end = range.end;
             }
+            masked.push_str(&argument.text[end..]);
+            masked
         })
         .collect()
 }
 
 pub(crate) fn sensitive_literals(arguments: &[String]) -> impl Iterator<Item = &str> {
     classified_arguments(arguments)
-        .flat_map(|(argument, separate, assignment)| {
-            [
-                (separate || assignment.is_some()).then_some(argument),
-                assignment.map(|offset| &argument[offset..]),
-            ]
-            .into_iter()
-            .flatten()
+        .flat_map(|argument| {
+            let text = argument.text;
+            argument
+                .whole
+                .then_some(text)
+                .into_iter()
+                .chain(argument.assigned.map(|offset| &text[offset..]))
+                .chain(argument.ranges.into_iter().map(move |range| &text[range]))
         })
         .flat_map(|literal| {
             let trimmed = literal.trim();
@@ -35,7 +40,17 @@ pub(crate) fn sensitive_literals(arguments: &[String]) -> impl Iterator<Item = &
         .filter(|literal| !literal.is_empty())
 }
 
-fn classified_arguments(arguments: &[String]) -> impl Iterator<Item = (&str, bool, Option<usize>)> {
+/// One argument and the byte ranges of its sensitive values, in order and without overlaps.
+struct Classified<'a> {
+    text: &'a str,
+    /// The whole argument is a sensitive flag's value or a sensitive assignment.
+    whole: bool,
+    /// Start of the value of a sensitive assignment, even when the whole argument is masked.
+    assigned: Option<usize>,
+    ranges: Vec<Range<usize>>,
+}
+
+fn classified_arguments(arguments: &[String]) -> impl Iterator<Item = Classified<'_>> {
     let mut mask_next = false;
     arguments.iter().map(move |argument| {
         let assignment = argument.find(['=', ':']);
@@ -47,12 +62,56 @@ fn classified_arguments(arguments: &[String]) -> impl Iterator<Item = (&str, boo
         let separate = mask_next;
         mask_next = sensitive && assignment.is_none() && argument.starts_with('-');
 
-        (
-            argument.as_str(),
-            separate,
-            assignment.filter(|_| sensitive).map(|index| index + 1),
-        )
+        let assigned = assignment.filter(|_| sensitive).map(|index| index + 1);
+        let ranges = if separate {
+            std::iter::once(0..argument.len()).collect()
+        } else if let Some(offset) = assigned {
+            std::iter::once(offset..argument.len()).collect()
+        } else {
+            url_credentials(argument)
+        };
+        Classified {
+            text: argument,
+            whole: separate || assigned.is_some(),
+            assigned,
+            ranges,
+        }
     })
+}
+
+/// Finds credentials in URLs such as `postgres://user:password@host`: the password, or the whole
+/// user information when it has no password (a token used as the user name).
+fn url_credentials(argument: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut search = 0;
+    while let Some(found) = argument[search..].find("://") {
+        let scheme_end = search + found;
+        let start = scheme_end + 3;
+        search = start;
+        if !argument[..scheme_end]
+            .chars()
+            .next_back()
+            .is_some_and(|character| character.is_ascii_alphanumeric())
+        {
+            continue;
+        }
+        let authority_end = argument[start..]
+            .find(|character: char| {
+                matches!(character, '/' | '?' | '#') || character.is_whitespace()
+            })
+            .map_or(argument.len(), |index| start + index);
+        if let Some(at) = argument[start..authority_end].rfind('@') {
+            let at = start + at;
+            let secret_start = argument[start..at]
+                .find(':')
+                .map_or(start, |colon| start + colon + 1);
+            if secret_start < at {
+                ranges.push(secret_start..at);
+            }
+        }
+        search = authority_end.max(start);
+    }
+    ranges
 }
 
 fn is_sensitive_name(name: &str) -> bool {
@@ -63,11 +122,32 @@ fn is_sensitive_name(name: &str) -> bool {
     {
         return false;
     }
-    name.split(['-', '_', '.']).any(has_sensitive_word)
+    let components: Vec<_> = name
+        .split(['-', '_', '.'])
+        .filter(|part| !part.is_empty())
+        .collect();
+    components
+        .iter()
+        .any(|part| has_sensitive_word(part) || has_sensitive_suffix(part))
+        // `PWD` alone is the working directory; `MYSQL_PWD` or `--db-pwd` is a password.
+        || (components.len() > 1 && components.iter().any(|part| part.eq_ignore_ascii_case("pwd")))
 }
 
 fn has_sensitive_word(component: &str) -> bool {
-    const NAMES: &[&[u8]] = &[b"token", b"key", b"secret", b"password", b"apikey"];
+    const NAMES: &[&[u8]] = &[
+        b"token",
+        b"key",
+        b"secret",
+        b"password",
+        b"passwd",
+        b"apikey",
+        b"credential",
+        b"credentials",
+        b"auth",
+        b"authorization",
+        b"cookie",
+        b"dsn",
+    ];
     let bytes = component.as_bytes();
     (0..bytes.len())
         .filter(|&start| is_word_boundary(bytes, start))
@@ -79,6 +159,13 @@ fn has_sensitive_word(component: &str) -> bool {
                 })
             })
         })
+}
+
+/// Names written as one word, such as `PGPASSWORD` or `ghtoken`, end with the sensitive word.
+fn has_sensitive_suffix(component: &str) -> bool {
+    const SUFFIXES: &[&str] = &["password", "passwd", "secret", "token"];
+    let lower = component.to_ascii_lowercase();
+    SUFFIXES.iter().any(|suffix| lower.ends_with(suffix))
 }
 
 fn is_word_boundary(bytes: &[u8], index: usize) -> bool {
@@ -264,5 +351,51 @@ mod tests {
             CommandLine::default().masked_arguments(),
             Vec::<String>::new()
         );
+    }
+
+    #[test]
+    fn masks_one_word_names_extra_names_and_url_credentials() {
+        let command = command(&[
+            "my-app",
+            "PGPASSWORD=example-password",
+            "MYSQL_PWD=example-password",
+            "PWD=/Users/example/project",
+            "Authorization: Bearer example-token",
+            "--auth",
+            "example-auth",
+            "--credentials=example-credentials",
+            "SENTRY_DSN=https://example-key@sentry.example.test/1",
+            "postgres://app:example-password@localhost:5432/db",
+            "DATABASE_URL=mysql://root:example-password@127.0.0.1/app",
+            "--remote=https://example-token@git.example.test/org/repo.git",
+            "--author=Example Person",
+            "--oauth-client-id=public-id",
+            "https://example.test/path@not-userinfo",
+        ]);
+        assert_eq!(
+            command.masked_arguments(),
+            [
+                "my-app",
+                "PGPASSWORD=[redacted]",
+                "MYSQL_PWD=[redacted]",
+                "PWD=/Users/example/project",
+                "Authorization:[redacted]",
+                "--auth",
+                "[redacted]",
+                "--credentials=[redacted]",
+                "SENTRY_DSN=[redacted]",
+                "postgres://app:[redacted]@localhost:5432/db",
+                "DATABASE_URL=mysql://root:[redacted]@127.0.0.1/app",
+                "--remote=https://[redacted]@git.example.test/org/repo.git",
+                "--author=Example Person",
+                "--oauth-client-id=public-id",
+                "https://example.test/path@not-userinfo",
+            ]
+        );
+        let literals: Vec<_> = command.sensitive_argument_literals().collect();
+        for secret in ["example-password", "example-token", "example-auth"] {
+            assert!(literals.contains(&secret), "{secret}");
+        }
+        assert!(!literals.contains(&"public-id"));
     }
 }

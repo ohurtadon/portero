@@ -32,7 +32,7 @@ The signing identity is read from the certificate, so there is no secret for it.
 
 ## Cutting a release
 
-1. In a pull request, set the workspace version in `Cargo.toml` (`[workspace.package] version`) to `X.Y.Z` and merge it. The tag must be `vX.Y.Z`; the workflow refuses a tag that disagrees with the crate version or whose commit is not on `main`.
+1. In a pull request, set the workspace version in `Cargo.toml` (`[workspace.package] version`) to `X.Y.Z` and merge it. The tag must be `vX.Y.Z`; the workflow refuses a tag that disagrees with the crate version or whose commit is not on `main`, and refuses to build while a dependency has a published advisory (`cargo deny check advisories`; the Audit workflow also checks weekly).
 2. Before tagging, run the workflow by hand on `main`: *Actions → Release → Run workflow*. It signs and notarizes exactly as a release does and attaches the DMG to the run as an artifact (kept 7 days), but creates no release. This is also how to check new secrets.
 3. Tag the merge commit and push the tag:
 

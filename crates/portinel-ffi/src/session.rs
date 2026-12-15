@@ -20,6 +20,7 @@ use crate::model::{ListenerEvent, MenuState, PortRow};
 use crate::service_control::{ServiceAction, ServiceControl, ServiceError};
 use crate::service_logs::LogPath;
 use crate::socket_services::SocketServices;
+use crate::trust_store::TrustKey;
 
 /// Receives live updates on the daemon thread. Return promptly and dispatch UI work to the UI thread.
 #[uniffi::export(with_foreign)]
@@ -119,6 +120,7 @@ impl AppState {
         revision: &str,
         action: ServiceAction,
         running_apps: &[String],
+        external: bool,
     ) -> Result<(), ServiceError> {
         let menu = lock(&self.menu).clone();
         if menu.scan_failed {
@@ -138,7 +140,7 @@ impl AppState {
         let result =
             self.services
                 .act((root, id), action, running_apps, &manifest.services, || {
-                    lock(&self.manifests).approved_service(root, id, revision)
+                    lock(&self.manifests).approved_service(root, id, revision, external)
                 });
         self.refresh.notify_one();
         result
@@ -167,15 +169,19 @@ impl AppState {
 /// # Errors
 /// Returns an error if the background thread cannot be started. Runtime and scan failures
 /// are reported through the observer's state callback.
+///
+/// `trust_key` is the app's 32-byte secret from the Keychain. Approvals are authenticated with
+/// it; any other length leaves the trust store unavailable, so nothing is trusted.
 #[uniffi::export]
 pub fn start_daemon(
     observer: Arc<dyn PortinelObserver>,
     preferences: MenuPreferences,
+    #[allow(clippy::needless_pass_by_value)] trust_key: Vec<u8>,
 ) -> Result<Arc<PortinelSession>, StartError> {
     start(
         observer,
         preferences.into(),
-        AppManifests::local(),
+        AppManifests::local(TrustKey::new(&trust_key)),
         app_socket_path(),
         Daemon::start_system,
     )
@@ -252,6 +258,23 @@ impl PortinelSession {
         Ok(())
     }
 
+    /// Records the user's in-app choice to allow or forbid the CLI and agents to start, stop and
+    /// restart the services of an approved manifest revision.
+    ///
+    /// # Errors
+    /// Returns an error if the revision is no longer the approved one or the store rejects the
+    /// write.
+    pub fn set_external_control(
+        &self,
+        root: &str,
+        revision: &str,
+        allowed: bool,
+    ) -> Result<(), ManifestActionError> {
+        lock(&self.app.manifests).set_external_control(root, revision, allowed)?;
+        self.app.refresh.notify_one();
+        Ok(())
+    }
+
     /// Resolves an opaque panel value after an explicit Reveal action in the app.
     pub fn reveal_panel_value(&self, root: &str, id: &str) -> Option<String> {
         lock(&self.app.manifests).reveal(root, id)
@@ -274,7 +297,8 @@ impl PortinelSession {
         action: ServiceAction,
         #[allow(clippy::needless_pass_by_value)] running_apps: Vec<String>,
     ) -> Result<(), ServiceError> {
-        self.app.act(root, id, revision, action, &running_apps)
+        self.app
+            .act(root, id, revision, action, &running_apps, false)
     }
 
     /// Returns the latest private log output for a discovered service.
@@ -534,7 +558,9 @@ fn publish(observer: &dyn PortinelObserver, state: &Mutex<MenuState>, next: Menu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::manifest_model::TrustStatus;
     use crate::model::ListenerEventKind;
+    use crate::trust_store::test_key;
     use portinel_core::{Category, Listener, ProcessId, Protocol, Snapshot, SnapshotListener};
     use std::sync::mpsc;
     use std::time::Duration;
@@ -685,7 +711,7 @@ mod tests {
         let session = start(
             Arc::new(RecordingObserver { states, events }),
             PollingPreferences::default(),
-            AppManifests::new(Some(directory.path().join("Portinel"))),
+            AppManifests::new(Some(directory.path().join("Portinel")), test_key()),
             Some(socket.clone()),
             |handle, _| Ok(Daemon::start(handle, move || Ok(snapshot.clone()))),
         )
@@ -730,12 +756,63 @@ mod tests {
             Some(ErrorReason::LogsUnavailable)
         );
 
+        approval_alone_does_not_allow_external_control(&session, &mut client, root);
+
         session.stop();
         let deadline = std::time::Instant::now() + DEADLINE;
         while socket.exists() && std::time::Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!socket.exists());
+    }
+
+    /// Approval alone does not let the CLI or agents act; the user's separate choice does.
+    fn approval_alone_does_not_allow_external_control(
+        session: &PortinelSession,
+        client: &mut portinel_daemon::socket::Client,
+        root: &str,
+    ) {
+        use portinel_daemon::socket::ClientError;
+        use portinel_daemon::socket::protocol::{ErrorReason, ServiceList, method};
+        use serde_json::{Value, json};
+
+        let mut reason = |method: &str| match client
+            .call::<Value>(method, Some(json!({ "root": root, "id": "web" })))
+        {
+            Err(ClientError::Rpc(error)) => error.portinel_reason(),
+            other => panic!("unexpected result {other:?}"),
+        };
+        let state = || {
+            session
+                .current_state()
+                .snapshot
+                .and_then(|snapshot| snapshot.projects.into_iter().next())
+                .and_then(|project| project.manifest)
+        };
+        let wait = |expected: (TrustStatus, bool)| {
+            let deadline = std::time::Instant::now() + DEADLINE;
+            while state().map(|manifest| (manifest.status, manifest.external_control))
+                != Some(expected)
+            {
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "state never became {expected:?}"
+                );
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        };
+        let revision = state().unwrap().revision.unwrap();
+        session.approve_manifest(root, &revision).unwrap();
+        wait((TrustStatus::Trusted, false));
+        assert_eq!(reason(method::SERVICE_START), Some(ErrorReason::NotAllowed));
+        session.set_external_control(root, &revision, true).unwrap();
+        wait((TrustStatus::Trusted, true));
+        // Allowed now: the request reaches execution, where the fixture program is missing.
+        assert_eq!(reason(method::SERVICE_START), Some(ErrorReason::Failed));
+        let list: ServiceList = client
+            .call(method::SERVICE_LIST, Some(json!({ "root": root })))
+            .unwrap();
+        assert!(list.external_control);
     }
 
     #[test]

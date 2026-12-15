@@ -142,6 +142,13 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Directorio de trabajo" } }
       }
     },
+    "manifest.environment" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Environment" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Entorno" } }
+      }
+    },
     "manifest.environment-keys" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -156,11 +163,25 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Línea %1$llu, columna %2$llu" } }
       }
     },
+    "manifest.external-control" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow the CLI and agents to start and stop these services" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Permitir que el CLI y los agentes inicien y detengan estos servicios" } }
+      }
+    },
+    "manifest.external-control-help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Agents can then run the approved commands. Scripts those commands call, such as package.json scripts, can change without a new review." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los agentes podrán ejecutar los comandos aprobados. Los scripts a los que llaman, como los de package.json, pueden cambiar sin una nueva revisión." } }
+      }
+    },
     "manifest.hidden-change" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "A hidden argument or environment value changed." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Cambió un argumento oculto o un valor de entorno." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Only values hidden in the last approval changed. Check the exact values below." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Solo cambiaron valores que estaban ocultos en la última aprobación. Revisa los valores exactos abajo." } }
       }
     },
     "manifest.hide" : {
@@ -236,8 +257,8 @@
     "manifest.review-explanation" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Trust applies to the commands shown for this repository. Sensitive arguments and environment values are hidden." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "La confianza se aplica a los comandos de este repositorio. Los argumentos sensibles y los valores de entorno están ocultos." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Trust applies to the commands shown for this repository. Check every argument and environment value: they appear exactly as they will run." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "La confianza se aplica a los comandos de este repositorio. Revisa cada argumento y valor de entorno: aparecen exactamente como se ejecutarán." } }
       }
     },
     "manifest.review-stale" : {
@@ -287,6 +308,13 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Trusted manifest" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Manifiesto de confianza" } }
+      }
+    },
+    "manifest.unchanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unchanged" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Sin cambios" } }
       }
     },
     "manifest.untrusted" : {

@@ -79,6 +79,7 @@ impl Services for FakeServices {
             name: "app".into(),
             trust: ManifestTrust::Untrusted,
             services: vec![],
+            external_control: false,
             untrusted: true,
         })
     }

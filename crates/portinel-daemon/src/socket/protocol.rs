@@ -154,6 +154,9 @@ pub enum ErrorReason {
     NotFound,
     /// The manifest is not trusted in the app, or its commands changed since approval.
     Untrusted,
+    /// The manifest is trusted, but the user has not allowed the CLI and agents to control
+    /// its services.
+    NotAllowed,
     /// A service listed in `requires` is not running.
     DependencyUnavailable,
     /// The app listed in `requires_app` is not running.
@@ -185,6 +188,10 @@ impl ErrorReason {
             Self::Unavailable => "no listener scan is available",
             Self::NotFound => "unknown project or service",
             Self::Untrusted => "manifest requires approval in the Portinel app",
+            Self::NotAllowed => {
+                "the user has not allowed the CLI and agents to control this project's services; \
+                 only the user can allow it, in the Portinel app"
+            }
             Self::DependencyUnavailable => "a required service is not running",
             Self::AppUnavailable => "a required app is not running",
             Self::Busy => "service is already active or busy",
@@ -820,6 +827,10 @@ pub struct ServiceList {
     pub trust: ManifestTrust,
     /// Declared services in manifest order.
     pub services: Vec<ServiceRow>,
+    /// The user allowed the CLI and agents to start, stop and restart these services, in the
+    /// app. Without it, those requests are refused with `not_allowed` even when trusted.
+    #[serde(default)]
+    pub external_control: bool,
     /// Always `true`: names and IDs come from the repository's `portinel.json`, which anyone with
     /// write access to it controls, including after the user trusted its commands.
     #[serde(default = "untrusted")]
