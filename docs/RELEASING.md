@@ -55,12 +55,12 @@ The cask lives in its own repository, `ohurtadon/homebrew-tap` (decision D8 in t
 **For each release**, after you publish it:
 
 1. Download `portero.rb` from the release and, in a branch of the tap, copy it to `Casks/portero.rb`.
-2. In the tap, run `brew style` and `brew audit --cask --new ohurtadon/tap/portero`, and open a pull request.
-3. On a clean Mac, after merging: `brew install --cask ohurtadon/tap/portero`. Portero must open with no Gatekeeper warning, and `portero --version` must work from a new terminal. Then `brew uninstall --cask ohurtadon/tap/portero` must quit the app and remove the link.
+2. In the tap, run `brew style Casks/portero.rb` and `brew audit --cask ohurtadon/tap/portero`, and open a pull request. Do not add `--new`: it also checks that the GitHub repository is notable (30 forks, 30 watchers or 75 stars), a rule for the official `homebrew-cask` repository that a personal tap always fails. `brew audit` only loads a cask from a tap, so add the branch as a tap (`brew tap ohurtadon/tap <path to the clone>`) and trust it. To leave your own trust list alone, set `XDG_CONFIG_HOME` to a throwaway folder for the trust and audit commands, then `brew untap ohurtadon/tap`.
+3. On a clean Mac, after merging: `brew install --cask ohurtadon/tap/portero`. Portero must open with no Gatekeeper warning, and `portero ls` must work from a new terminal (`portero --version` joins the check once [#43](https://github.com/ohurtadon/portero/issues/43) lands). Then `brew uninstall --cask ohurtadon/tap/portero` must quit the app and remove the link.
 
 Things to check the first time:
 
-- Homebrew 7 asks to trust non-official taps (`brew trust`). If installing needs it, the install instructions in the README and on the site must say so, and the plan item stays open until they do.
+- Homebrew 7 refuses to load a cask from a tap you have not trusted: it stops with `Refusing to load cask ... from untrusted tap` and suggests `brew trust ohurtadon/tap`. The tap's README says so; the install instructions in this repository's README and on the site must say so too, and the plan item stays open until they do.
 - The cask links `portero` into Homebrew's `bin` (`/opt/homebrew/bin` on Apple silicon). A graphical app that launches an agent may not have it on its `PATH`; the agent guide covers registering the absolute path.
 - Settings can also link `portero` into `/usr/local/bin`. Both links point at the same helper, so having both does no harm.
 
