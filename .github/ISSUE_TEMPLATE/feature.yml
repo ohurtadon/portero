@@ -13,7 +13,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: How Portero could solve it. Mention the section of docs/DESIGN.md it touches, if any.
+      description: How Portinel could solve it. Mention the section of docs/DESIGN.md it touches, if any.
     validations:
       required: true
   - type: textarea

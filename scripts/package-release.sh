@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Build the universal release Portero.app, bundle the CLI, sign and notarize it, and write the DMG and its checksums.
+# Build the universal release Portinel.app, bundle the CLI, sign and notarize it, and write the DMG and its checksums.
 #
 # Usage: scripts/package-release.sh <version> [output-dir]
 #
 #   <version>     X.Y.Z, written to the app's CFBundleShortVersionString and CFBundleVersion.
-#   [output-dir]  Where Portero-<version>.dmg and SHA256SUMS go (default: dist/).
+#   [output-dir]  Where Portinel-<version>.dmg and SHA256SUMS go (default: dist/).
 #
 # Environment:
-#   PORTERO_SIGN_IDENTITY  Name of a "Developer ID Application" identity. Unset: ad-hoc signature, for local
+#   PORTINEL_SIGN_IDENTITY  Name of a "Developer ID Application" identity. Unset: ad-hoc signature, for local
 #                          testing only (Gatekeeper rejects the result).
-#   PORTERO_KEYCHAIN       Keychain that holds the identity (default: the search list).
+#   PORTINEL_KEYCHAIN       Keychain that holds the identity (default: the search list).
 #   NOTARY_KEY_PATH, NOTARY_KEY_ID, NOTARY_ISSUER
 #                          App Store Connect API key (.p8 file, key id, issuer id). All three: notarize and staple.
-#                          Requires PORTERO_SIGN_IDENTITY.
+#                          Requires PORTINEL_SIGN_IDENTITY.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,7 +25,7 @@ if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   exit 1
 fi
 
-IDENTITY="${PORTERO_SIGN_IDENTITY:-}"
+IDENTITY="${PORTINEL_SIGN_IDENTITY:-}"
 NOTARIZE=0
 if [ -n "${NOTARY_KEY_PATH:-}${NOTARY_KEY_ID:-}${NOTARY_ISSUER:-}" ]; then
   if [ -z "${NOTARY_KEY_PATH:-}" ] || [ -z "${NOTARY_KEY_ID:-}" ] || [ -z "${NOTARY_ISSUER:-}" ]; then
@@ -33,7 +33,7 @@ if [ -n "${NOTARY_KEY_PATH:-}${NOTARY_KEY_ID:-}${NOTARY_ISSUER:-}" ]; then
     exit 1
   fi
   if [ -z "$IDENTITY" ]; then
-    echo 'Notarization needs PORTERO_SIGN_IDENTITY: Apple rejects ad-hoc signatures.' >&2
+    echo 'Notarization needs PORTINEL_SIGN_IDENTITY: Apple rejects ad-hoc signatures.' >&2
     exit 1
   fi
   NOTARIZE=1
@@ -44,7 +44,7 @@ if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
   . "$HOME/.cargo/env"
 fi
 if ! command -v cargo >/dev/null 2>&1; then
-  echo 'Cargo is required to package Portero.' >&2
+  echo 'Cargo is required to package Portinel.' >&2
   exit 1
 fi
 if [ -z "${DEVELOPER_DIR:-}" ] && [[ "$(xcode-select -p 2>/dev/null)" == *CommandLineTools ]] && [ -d /Applications/Xcode.app ]; then
@@ -52,15 +52,15 @@ if [ -z "${DEVELOPER_DIR:-}" ] && [[ "$(xcode-select -p 2>/dev/null)" == *Comman
 fi
 
 TARGET_DIR="$ROOT/target"
-APP_NAME="Portero"
+APP_NAME="Portinel"
 DMG_NAME="$APP_NAME-$VERSION.dmg"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/portero-release.XXXXXX")"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/portinel-release.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 
 KEYCHAIN_ARGS=()
-if [ -n "${PORTERO_KEYCHAIN:-}" ]; then KEYCHAIN_ARGS=(--keychain "$PORTERO_KEYCHAIN"); fi
+if [ -n "${PORTINEL_KEYCHAIN:-}" ]; then KEYCHAIN_ARGS=(--keychain "$PORTINEL_KEYCHAIN"); fi
 
 # Sign one item. With an identity: Developer ID, hardened runtime and a secure timestamp (notarization needs all
 # three). Without one: ad-hoc, so the arm64 binaries still launch on the machine that built them.
@@ -110,20 +110,20 @@ staple() {
 }
 
 echo "==> Rust library (release, universal)"
-PORTERO_PROFILE=release scripts/build-xcframework.sh
+PORTINEL_PROFILE=release scripts/build-xcframework.sh
 
 echo "==> CLI (release, universal)"
 export MACOSX_DEPLOYMENT_TARGET=14.0
-cargo build --locked --release -p portero-cli --target-dir "$TARGET_DIR" \
+cargo build --locked --release -p portinel-cli --target-dir "$TARGET_DIR" \
   --target aarch64-apple-darwin --target x86_64-apple-darwin
 mkdir -p "$WORK/cli"
 xcrun lipo -create \
-  "$TARGET_DIR/aarch64-apple-darwin/release/portero" \
-  "$TARGET_DIR/x86_64-apple-darwin/release/portero" \
-  -output "$WORK/cli/portero"
+  "$TARGET_DIR/aarch64-apple-darwin/release/portinel" \
+  "$TARGET_DIR/x86_64-apple-darwin/release/portinel" \
+  -output "$WORK/cli/portinel"
 
 echo "==> App (Release, universal)"
-xcodebuild -project app/Portero.xcodeproj -scheme "$APP_NAME" -configuration Release \
+xcodebuild -project app/Portinel.xcodeproj -scheme "$APP_NAME" -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath "$WORK/DerivedData" \
   ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
   MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$VERSION" build
@@ -141,7 +141,7 @@ APP="$STAGE/$APP_NAME.app"
 
 # The CLI lives in the app (design, section 9), so the app's signature and notarization cover it.
 mkdir -p "$APP/Contents/Helpers"
-cp "$WORK/cli/portero" "$APP/Contents/Helpers/portero"
+cp "$WORK/cli/portinel" "$APP/Contents/Helpers/portinel"
 
 # The licenses travel with the app: MIT, Apache-2.0 and the other licenses of the bundled crates require their
 # notices to ship with the binary. CI keeps THIRD-PARTY-LICENSES.txt in step with Cargo.lock.
@@ -155,7 +155,7 @@ for notice in LICENSE-MIT LICENSE-APACHE THIRD-PARTY-LICENSES.txt; do
 done
 
 # A release must run on both Apple silicon and Intel Macs, so check both executables are universal.
-for binary in "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/Helpers/portero"; do
+for binary in "$APP/Contents/MacOS/$APP_NAME" "$APP/Contents/Helpers/portinel"; do
   archs="$(xcrun lipo -archs "$binary" | tr ' ' '\n' | sort | tr '\n' ' ')"
   if [ "$archs" != "arm64 x86_64 " ]; then
     echo "$binary is not universal (found: $archs)." >&2
@@ -165,7 +165,7 @@ done
 
 echo "==> Signing ${IDENTITY:-ad-hoc}"
 # Inside out, with no --deep: each nested executable is signed first, then the bundle.
-sign "$APP/Contents/Helpers/portero"
+sign "$APP/Contents/Helpers/portinel"
 sign "$APP"
 xcrun codesign --verify --deep --strict --verbose=2 "$APP"
 

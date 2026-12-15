@@ -1223,11 +1223,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "portero-cli"
+name = "portinel-cli"
 version = "0.1.0"
 dependencies = [
- "portero-core",
- "portero-daemon",
+ "portinel-core",
+ "portinel-daemon",
  "rmcp",
  "serde",
  "serde_json",
@@ -1236,7 +1236,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "portero-core"
+name = "portinel-core"
 version = "0.1.0"
 dependencies = [
  "listeners",
@@ -1250,12 +1250,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "portero-daemon"
+name = "portinel-daemon"
 version = "0.1.0"
 dependencies = [
  "bollard",
- "portero-core",
- "portero-manifest",
+ "portinel-core",
+ "portinel-manifest",
  "rustix",
  "serde",
  "serde_json",
@@ -1266,15 +1266,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "portero-ffi"
+name = "portinel-ffi"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
  "cap-std",
  "libc",
- "portero-core",
- "portero-daemon",
- "portero-manifest",
+ "portinel-core",
+ "portinel-daemon",
+ "portinel-manifest",
  "rustix",
  "serde",
  "serde_json",
@@ -1286,7 +1286,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "portero-manifest"
+name = "portinel-manifest"
 version = "0.1.0"
 dependencies = [
  "schemars",

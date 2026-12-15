@@ -1,4 +1,4 @@
-/* Portero website. System fonts only and no external requests: the site keeps the same promise as the app. */
+/* Portinel website. System fonts only and no external requests: the site keeps the same promise as the app. */
 
 :root {
   --bg: #0c0d0f;
@@ -130,7 +130,7 @@ p { margin: 0; }
 }
 .menubar-left, .menubar-right { display: flex; align-items: center; gap: 18px; }
 .menubar-left strong { font-weight: 600; color: #fff; }
-.menubar-portero { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; margin: 0 -8px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); color: #fff; }
+.menubar-portinel { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; margin: 0 -8px; border-radius: 5px; background: rgba(255, 255, 255, 0.16); color: #fff; }
 .menubar-mark { width: 11px; height: 12px; }
 
 .scene-body {

@@ -6,8 +6,8 @@ members = ["crates/*"]
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/ohurtadon/portero"
-homepage = "https://ohurtadon.github.io/portero/"
+repository = "https://github.com/ohurtadon/portinel"
+homepage = "https://ohurtadon.github.io/portinel/"
 
 [workspace.dependencies]
 bollard = { version = "0.21.1", default-features = false, features = ["pipe"] }
@@ -27,7 +27,7 @@ ureq = { version = "3.6", default-features = false }
 url = "2.5"
 
 [workspace.lints.rust]
-# Denied everywhere; a crate that needs `unsafe` (portero-ffi) opts in with `#![allow(unsafe_code)]`
+# Denied everywhere; a crate that needs `unsafe` (portinel-ffi) opts in with `#![allow(unsafe_code)]`
 # and documents every block with a `// SAFETY:` comment.
 unsafe_code = "deny"
 

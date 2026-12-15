@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for your interest in Portero. The project is in its design phase; the best contribution right now is feedback on [`docs/DESIGN.md`](docs/DESIGN.md), opened as an issue.
+Thanks for your interest in Portinel. The project is in its design phase; the best contribution right now is feedback on [`docs/DESIGN.md`](docs/DESIGN.md), opened as an issue.
 
 ## Pull requests
 
@@ -18,7 +18,7 @@ Thanks for your interest in Portero. The project is in its design phase; the bes
 
 ## License
 
-Portero is dual licensed under MIT and Apache-2.0. By submitting a pull request, you agree that your contribution is licensed under both, as stated in the [README](README.md#license).
+Portinel is dual licensed under MIT and Apache-2.0. By submitting a pull request, you agree that your contribution is licensed under both, as stated in the [README](README.md#license).
 
 ## Security
 

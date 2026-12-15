@@ -1,6 +1,6 @@
 ---
 name: onboarding
-description: Checks that a machine is ready to work on Portero (Rust, Xcode, xcodegen, node, gh) and prints how to fix what is missing. Use when someone says "onboarding", "set up my machine", "is my environment ready", or when starting in the repo for the first time.
+description: Checks that a machine is ready to work on Portinel (Rust, Xcode, xcodegen, node, gh) and prints how to fix what is missing. Use when someone says "onboarding", "set up my machine", "is my environment ready", or when starting in the repo for the first time.
 ---
 
 # Onboarding
@@ -9,7 +9,7 @@ Checks only. Never run `sudo`, installers or `brew install` yourself: print the 
 
 ## Start with this summary
 
-Portero is a macOS menu bar app that shows which dev servers listen on which ports.
+Portinel is a macOS menu bar app that shows which dev servers listen on which ports.
 - `crates/`: Rust workspace (core, manifest, daemon, CLI, FFI); created in milestone M0.
 - `app/`: SwiftUI menu bar app consuming the core through UniFFI; created in M2.
 - `docs/DESIGN.md` (what and why) and `docs/PLAN.md` (order and status): read both before changing anything.

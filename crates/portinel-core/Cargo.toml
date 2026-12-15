@@ -1,0 +1,26 @@
+[package]
+name = "portinel-core"
+description = "Port, process and project detection for Portinel."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["ports", "processes", "developer-tools", "macos"]
+categories = ["development-tools", "os::macos-apis"]
+
+[dependencies]
+listeners.workspace = true
+scraper.workspace = true
+serde.workspace = true
+sysinfo.workspace = true
+thiserror.workspace = true
+ureq.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "portinel": {
+      "command": "portinel",
+      "args": ["mcp"]
+    }
+  }
+}

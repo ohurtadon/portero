@@ -11,7 +11,7 @@ struct Export {
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let brandDirectory = root.appendingPathComponent("design/brand", isDirectory: true)
 let previewDirectory = brandDirectory.appendingPathComponent("exports", isDirectory: true)
-let assetDirectory = root.appendingPathComponent("app/Portero/Assets.xcassets", isDirectory: true)
+let assetDirectory = root.appendingPathComponent("app/Portinel/Assets.xcassets", isDirectory: true)
 
 func exportPNG(_ export: Export) throws {
     guard let image = NSImage(contentsOf: export.source) else {
@@ -62,21 +62,21 @@ func exportPNG(_ export: Export) throws {
     try data.write(to: export.destination)
 }
 
-let appIconSource = brandDirectory.appendingPathComponent("portero-app-icon.svg")
-let menuIconSource = brandDirectory.appendingPathComponent("portero-menu.svg")
-let markSource = brandDirectory.appendingPathComponent("portero-mark.svg")
-let darkMarkSource = brandDirectory.appendingPathComponent("portero-mark-dark-ui.svg")
+let appIconSource = brandDirectory.appendingPathComponent("portinel-app-icon.svg")
+let menuIconSource = brandDirectory.appendingPathComponent("portinel-menu.svg")
+let markSource = brandDirectory.appendingPathComponent("portinel-mark.svg")
+let darkMarkSource = brandDirectory.appendingPathComponent("portinel-mark-dark-ui.svg")
 let brandVariants: [(String, String)] = [
-    ("portero-mark", "portero-mark.svg"),
-    ("portero-mark-stopped", "portero-mark-stopped.svg"),
-    ("portero-mark-dark", "portero-mark-dark.svg"),
-    ("portero-mark-dark-ui", "portero-mark-dark-ui.svg"),
-    ("portero-mark-monochrome", "portero-mark-monochrome.svg"),
-    ("portero-mark-outline", "portero-mark-outline.svg"),
+    ("portinel-mark", "portinel-mark.svg"),
+    ("portinel-mark-stopped", "portinel-mark-stopped.svg"),
+    ("portinel-mark-dark", "portinel-mark-dark.svg"),
+    ("portinel-mark-dark-ui", "portinel-mark-dark-ui.svg"),
+    ("portinel-mark-monochrome", "portinel-mark-monochrome.svg"),
+    ("portinel-mark-outline", "portinel-mark-outline.svg"),
 ]
 let appIconDirectory = assetDirectory.appendingPathComponent("AppIcon.appiconset", isDirectory: true)
-let menuIconDirectory = assetDirectory.appendingPathComponent("PorteroMenuIcon.imageset", isDirectory: true)
-let markDirectory = assetDirectory.appendingPathComponent("PorteroMark.imageset", isDirectory: true)
+let menuIconDirectory = assetDirectory.appendingPathComponent("PortinelMenuIcon.imageset", isDirectory: true)
+let markDirectory = assetDirectory.appendingPathComponent("PortinelMark.imageset", isDirectory: true)
 
 var exports: [Export] = []
 let appIconSizes: [(String, Int)] = [
@@ -99,12 +99,12 @@ for (filename, size) in appIconSizes {
         height: size
     ))
 }
-exports.append(Export(source: menuIconSource, destination: menuIconDirectory.appendingPathComponent("portero-menu-18.png"), width: 18, height: 18))
-exports.append(Export(source: menuIconSource, destination: menuIconDirectory.appendingPathComponent("portero-menu-36.png"), width: 36, height: 36))
-exports.append(Export(source: markSource, destination: markDirectory.appendingPathComponent("portero-mark-24.png"), width: 24, height: 27))
-exports.append(Export(source: markSource, destination: markDirectory.appendingPathComponent("portero-mark-48.png"), width: 48, height: 54))
-exports.append(Export(source: darkMarkSource, destination: markDirectory.appendingPathComponent("portero-mark-dark-24.png"), width: 24, height: 27))
-exports.append(Export(source: darkMarkSource, destination: markDirectory.appendingPathComponent("portero-mark-dark-48.png"), width: 48, height: 54))
+exports.append(Export(source: menuIconSource, destination: menuIconDirectory.appendingPathComponent("portinel-menu-18.png"), width: 18, height: 18))
+exports.append(Export(source: menuIconSource, destination: menuIconDirectory.appendingPathComponent("portinel-menu-36.png"), width: 36, height: 36))
+exports.append(Export(source: markSource, destination: markDirectory.appendingPathComponent("portinel-mark-24.png"), width: 24, height: 27))
+exports.append(Export(source: markSource, destination: markDirectory.appendingPathComponent("portinel-mark-48.png"), width: 48, height: 54))
+exports.append(Export(source: darkMarkSource, destination: markDirectory.appendingPathComponent("portinel-mark-dark-24.png"), width: 24, height: 27))
+exports.append(Export(source: darkMarkSource, destination: markDirectory.appendingPathComponent("portinel-mark-dark-48.png"), width: 48, height: 54))
 for (name, filename) in brandVariants {
     exports.append(Export(
         source: brandDirectory.appendingPathComponent(filename),

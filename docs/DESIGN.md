@@ -1,17 +1,17 @@
-# Portero: design document
+# Portinel: design document
 
 > Status: implementation progress is tracked in [the development plan](PLAN.md).
 
 ## 1. What it is
 
-Portero is a **macOS menu bar app** that shows what is listening on your machine's ports, grouped by project, and lets you open, read the log of, start and stop development services.
+Portinel is a **macOS menu bar app** that shows what is listening on your machine's ports, grouped by project, and lets you open, read the log of, start and stop development services.
 
 It has two layers of information:
 
-1. **Universal detection.** With zero configuration, Portero sees every listening port of your user's processes, the process holding it, its working directory, its git repository and branch, the page title if it answers HTTP, and the Docker container if there is one.
-2. **Declared context.** A project can declare its services in a **manifest** (`portero.json`), and an AI coding agent (Claude Code, Codex…) can **annotate** a port live over MCP: what it is, which branch, which test user is signed in, which links matter.
+1. **Universal detection.** With zero configuration, Portinel sees every listening port of your user's processes, the process holding it, its working directory, its git repository and branch, the page title if it answers HTTP, and the Docker container if there is one.
+2. **Declared context.** A project can declare its services in a **manifest** (`portinel.json`), and an AI coding agent (Claude Code, Codex…) can **annotate** a port live over MCP: what it is, which branch, which test user is signed in, which links matter.
 
-What sets Portero apart from a port viewer is the **contract with agents**: the manifest and the MCP tools. Agents don't only write context, they also ask questions ("what is holding 3000?", "which port is free?", "give me the web server's log").
+What sets Portinel apart from a port viewer is the **contract with agents**: the manifest and the MCP tools. Agents don't only write context, they also ask questions ("what is holding 3000?", "which port is free?", "give me the web server's log").
 
 ### Why
 
@@ -38,7 +38,7 @@ Developers juggling several projects end up with a pile of local servers and no 
 **Popover** (on click):
 
 ```text
-Portero                                   12 ports   ⚙︎
+Portinel                                   12 ports   ⚙︎
 ─────────────────────────────────────────────────────────
 ▾ my-app · feature/search                   ✓ trusted
     ● Web                   3000   Open  Log  ■
@@ -55,7 +55,7 @@ Portero                                   12 ports   ⚙︎
 
 - **Grouped by project**: the manifest's name or, without one, the git repository's root folder name. Containers outside a repository are grouped by Docker engine and Compose project. "No project" holds the other ungrouped processes and "System" (collapsed) holds macOS's own listeners (AirPlay on 5000/7000, `rapportd`, `ControlCenter`…).
 - **Per row**: status, name, port, and actions: open in the browser, copy URL, view log, reveal the folder in Finder, open a terminal there, stop; and start, for manifest services that are not running.
-- **Favorites**: a star on each row marks the port as a favorite, and a **Favorites** toggle in the top-right corner of the popover and the window limits the list to favorites. A favorite is the pair of a project and a port, so the same port number in another project is a different entry. The project is the canonical Git repository root; for containers outside a repository it is their Docker engine and Compose group, and listeners with no project share one "No project" scope. The process is not part of the key, so a favorite survives restarting the server. System listeners cannot be favorites. A favorite that is not listening stays in the list, dimmed and marked **Closed**, under the name it last had; every other closed port leaves the list (see "Closed ports" in section 4). A favorite on a port, or last seen held by a process name (the host process, for a container), that Settings ignores is not listed as closed, because the scan hides it rather than the port being closed. Favorites are local app state: they are saved in `~/Library/Application Support/Portero/favorites.json` (versioned, at most 500 entries, `0600` in a `0700` folder) and cannot be read or changed through the CLI, the socket or MCP. They grant no trust and run nothing. Moving or renaming a project's folder starts it with no favorites.
+- **Favorites**: a star on each row marks the port as a favorite, and a **Favorites** toggle in the top-right corner of the popover and the window limits the list to favorites. A favorite is the pair of a project and a port, so the same port number in another project is a different entry. The project is the canonical Git repository root; for containers outside a repository it is their Docker engine and Compose group, and listeners with no project share one "No project" scope. The process is not part of the key, so a favorite survives restarting the server. System listeners cannot be favorites. A favorite that is not listening stays in the list, dimmed and marked **Closed**, under the name it last had; every other closed port leaves the list (see "Closed ports" in section 4). A favorite on a port, or last seen held by a process name (the host process, for a container), that Settings ignores is not listed as closed, because the scan hides it rather than the port being closed. Favorites are local app state: they are saved in `~/Library/Application Support/Portinel/favorites.json` (versioned, at most 500 entries, `0600` in a `0700` folder) and cannot be read or changed through the CLI, the socket or MCP. They grant no trust and run nothing. Moving or renaming a project's folder starts it with no favorites.
 - **Stop** a process owned by the current user (with a confirmation if it is not a manifest service). The confirmation identifies the port and PID and explains the forced stop.
 - **Project panels** (test accounts, links…) are collapsible and show where they come from: "from manifest" or "from Claude Code".
 - **Notifications** (opt in): a development listener disappeared during live polling. Manifest-backed notifications in M3 cover service failures, port conflicts and manifest changes that need approval.
@@ -68,65 +68,65 @@ Portero                                   12 ports   ⚙︎
 ## 3. Architecture
 
 ```text
-┌──────────────────────── Portero.app ─────────────────────────┐
+┌──────────────────────── Portinel.app ─────────────────────────┐
 │  SwiftUI interface (MenuBarExtra)                             │
 │        │  UniFFI                                              │
-│  portero-ffi ──► portero-daemon (Rust, tokio)                 │
-│                    ├─ port polling       (portero-core)       │
-│                    ├─ manifests and trust (portero-manifest)  │
+│  portinel-ffi ──► portinel-daemon (Rust, tokio)                 │
+│                    ├─ port polling       (portinel-core)       │
+│                    ├─ manifests and trust (portinel-manifest)  │
 │                    ├─ annotations with TTL                    │
 │                    ├─ launched processes and logs             │
 │                    └─ Unix socket (JSON-RPC 2.0) ◄────────┐   │
 └───────────────────────────────────────────────────────────┼───┘
                                                             │
-   `portero` CLI (ls, annotate, logs…) ─────────────────────┤
-   `portero mcp` (MCP server over stdio) ◄─ Claude Code ────┘
+   `portinel` CLI (ls, annotate, logs…) ─────────────────────┤
+   `portinel mcp` (MCP server over stdio) ◄─ Claude Code ────┘
 ```
 
 ### Rust workspace (`crates/`)
 
 | Crate | Responsibility |
 |---|---|
-| `portero-core` | Model (`Port`, `Process`, `Project`, `Service`, `Annotation`), port and process detection, enrichment (git, Docker, HTTP), system/dev classification. No global state; testable with fixtures. |
-| `portero-manifest` | The `portero.json` format, JSON Schema, validation, trust hash. |
-| `portero-daemon` | Live state: polling loop, diffs → events, annotation store, trust, starting and stopping services, logs, Unix socket. |
-| `portero-cli` | The `portero` binary: `ls`, `info`, `annotate`, `logs`, `start`, `stop`, `mcp`. |
-| `portero-ffi` | UniFFI facade consumed by the Swift app (event subscription and actions). |
+| `portinel-core` | Model (`Port`, `Process`, `Project`, `Service`, `Annotation`), port and process detection, enrichment (git, Docker, HTTP), system/dev classification. No global state; testable with fixtures. |
+| `portinel-manifest` | The `portinel.json` format, JSON Schema, validation, trust hash. |
+| `portinel-daemon` | Live state: polling loop, diffs → events, annotation store, trust, starting and stopping services, logs, Unix socket. |
+| `portinel-cli` | The `portinel` binary: `ls`, `info`, `annotate`, `logs`, `start`, `stop`, `mcp`. |
+| `portinel-ffi` | UniFFI facade consumed by the Swift app (event subscription and actions). |
 
 ### Swift app (`app/`)
 
-A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portero-ffi` as a static XCFramework for Apple silicon and Intel. `LSUIElement` keeps it out of the Dock. The popover and the reopen window render live snapshots and observe their native windows to update the daemon's polling cadence; the list counts as visible while either is on screen. Swift dispatches callbacks to the main actor. UniFFI resolves local browser URLs and working directories for the current listener. Swift opens a browser, selects the folder in Finder or passes the directory to Terminal through AppKit. The app runs the synchronous stop call off the main actor. Process arguments are omitted from the menu records.
+A checked-in Xcode project with a SwiftUI `MenuBarExtra` app (`.window` style) that links `portinel-ffi` as a static XCFramework for Apple silicon and Intel. `LSUIElement` keeps it out of the Dock. The popover and the reopen window render live snapshots and observe their native windows to update the daemon's polling cadence; the list counts as visible while either is on screen. Swift dispatches callbacks to the main actor. UniFFI resolves local browser URLs and working directories for the current listener. Swift opens a browser, selects the folder in Finder or passes the directory to Terminal through AppKit. The app runs the synchronous stop call off the main actor. Process arguments are omitted from the menu records.
 
 ### Who runs the daemon
 
 In v1, **the daemon runs inside the app** (a tokio runtime on a background thread, started by the FFI layer). One process, launched at login with `SMAppService`. No `launchd` agents to install, one signed binary.
 
-If the app is not running, the CLI falls back to **direct read-only mode**: it detects on its own (`portero ls` works) but there are no annotations, logs or actions. It also scans directly while the app has no current snapshot. A headless `porterod` (Linux, servers) remains possible later without changing the protocol.
+If the app is not running, the CLI falls back to **direct read-only mode**: it detects on its own (`portinel ls` works) but there are no annotations, logs or actions. It also scans directly while the app has no current snapshot. A headless `portineld` (Linux, servers) remains possible later without changing the protocol.
 
 ### Socket and protocol
 
-- Unix socket at `~/Library/Application Support/Portero/portero.sock` (mode `0600`), in a directory owned by the user with mode `0700`. The app creates the directory if needed and refuses to serve, and the CLI refuses to connect, when it is not private. A stale socket file is replaced; a live one means another instance is running, and the app then works without a socket. The app removes its socket when it quits.
+- Unix socket at `~/Library/Application Support/Portinel/portinel.sock` (mode `0600`), in a directory owned by the user with mode `0700`. The app creates the directory if needed and refuses to serve, and the CLI refuses to connect, when it is not private. A stale socket file is replaced; a live one means another instance is running, and the app then works without a socket. The app removes its socket when it quits.
 - On accept, the peer's user is checked (`getpeereid`): same user only. At most 32 connections at a time.
-- JSON-RPC 2.0, one message per line (1 MiB per request). The same operations as the MCP tools (section 5.4), plus `hello` (protocol version, currently `1`) and `subscribe`, after which the connection also receives `event` notifications (`port_opened`, `port_closed`, `status_changed`). Results carry `"version": 1`; adding fields keeps the version. Standard JSON-RPC error codes apply; Portero's own errors use `-32000` with a stable `data.reason` (`untrusted`, `not_found`, `busy`, `unavailable` and so on).
+- JSON-RPC 2.0, one message per line (1 MiB per request). The same operations as the MCP tools (section 5.4), plus `hello` (protocol version, currently `1`) and `subscribe`, after which the connection also receives `event` notifications (`port_opened`, `port_closed`, `status_changed`). Results carry `"version": 1`; adding fields keeps the version. Standard JSON-RPC error codes apply; Portinel's own errors use `-32000` with a stable `data.reason` (`untrusted`, `not_found`, `busy`, `unavailable` and so on).
 - Implemented in M4.1: `hello`, `ports_list`, `port_info`, `service_list`, `service_start`, `service_stop`, `service_restart`, `service_logs` and `subscribe`. Service methods name a project by its canonical repository root. They act only when the app shows the manifest as trusted, through the same revalidation as the app's own buttons (section 6). For `requires_app`, the app reports its running apps when a socket request needs them. No method changes trust.
-- `PORTERO_SOCKET` points the CLI at another socket (used by tests); the app always serves the fixed path.
-- `portero mcp` is a thin translator: an MCP server over stdio (the `rmcp` crate) that speaks JSON-RPC to the socket. Any agent can register it without networking:
+- `PORTINEL_SOCKET` points the CLI at another socket (used by tests); the app always serves the fixed path.
+- `portinel mcp` is a thin translator: an MCP server over stdio (the `rmcp` crate) that speaks JSON-RPC to the socket. Any agent can register it without networking:
 
 ```bash
-claude mcp add portero -- portero mcp
+claude mcp add portinel -- portinel mcp
 ```
 
 ## 4. Detection
 
 ### Ports and processes
 
-- **Listening ports** (TCP `LISTEN` only in v1; UDP is out of scope, decision D6) with their PID, via the `listeners` crate (on macOS, per its source, it walks `proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`; it also covers Linux and Windows). It returns every socket, so Portero keeps TCP sockets in `LISTEN` and groups the IPv4 and IPv6 entries of a port. One full scan costs about 2 ms. Never spawn `lsof`.
+- **Listening ports** (TCP `LISTEN` only in v1; UDP is out of scope, decision D6) with their PID, via the `listeners` crate (on macOS, per its source, it walks `proc_listpids` + `proc_pidfdinfo` with `PROC_PIDFDSOCKETINFO`; it also covers Linux and Windows). It returns every socket, so Portinel keeps TCP sockets in `LISTEN` and groups the IPv4 and IPv6 entries of a port. One full scan costs about 2 ms. Never spawn `lsof`.
 - **Process**: name, executable path, command line, working directory, user, start time, read with `sysinfo`. The **start time** is part of the identity: `(pid, start)` avoids confusing a reused PID. The identity uses the start time in seconds: macOS hands out PIDs sequentially (wrapping at 99,999), so in practice a PID is not reused within the same second.
-- Without privileges, the sockets of processes owned by another user cannot be read (in the spike, root's `launchd` listener was the one missing), so v1 does not list them; they would fall under System anyway. Portero never asks for privileges. If they are ever needed, the `net.inet.tcp.pcblist_n` sysctl that `netstat` reads is a candidate (not tested).
+- Without privileges, the sockets of processes owned by another user cannot be read (in the spike, root's `launchd` listener was the one missing), so v1 does not list them; they would fall under System anyway. Portinel never asks for privileges. If they are ever needed, the `net.inet.tcp.pcblist_n` sysctl that `netstat` reads is a candidate (not tested).
 
 ### Project
 
-Walk up from the process working directory to the nearest ancestor with a `.git` entry. The root folder name is the default project name. Read `HEAD` from the `.git` directory or from the `gitdir` path in a worktree or submodule's `.git` file. Relative `gitdir` paths are resolved from the folder containing the file. This uses only filesystem reads. A detached, unreadable or malformed `HEAD` leaves the branch unknown while keeping the project. Processes from the same repository are grouped even when they run in subfolders. In M3, a `portero.json` at the root supplies the project name and services.
+Walk up from the process working directory to the nearest ancestor with a `.git` entry. The root folder name is the default project name. Read `HEAD` from the `.git` directory or from the `gitdir` path in a worktree or submodule's `.git` file. Relative `gitdir` paths are resolved from the folder containing the file. This uses only filesystem reads. A detached, unreadable or malformed `HEAD` leaves the branch unknown while keeping the project. Processes from the same repository are grouped even when they run in subfolders. In M3, a `portinel.json` at the root supplies the project name and services.
 
 ### Docker
 
@@ -160,13 +160,13 @@ Callers can supply verified Apple signatures and choose whether to probe HTTP gl
 
 ### CLI
 
-`portero ls` renders the local snapshot as a table with Git groups, branches when known, and a No project section. `--all` adds System. `--json` produces a document with `version: 1` and `projects`, `no_project`, and `system` arrays. Each project has `root`, `name`, `branch`, and `listeners`. Each listener reports `port`, `protocol`, `addresses`, `process_id`, `process_name`, `category`, and `http`. Unknown optional values are `null`, and the `system` array is empty without `--all`. The list includes HTTP status and title when available.
+`portinel ls` renders the local snapshot as a table with Git groups, branches when known, and a No project section. `--all` adds System. `--json` produces a document with `version: 1` and `projects`, `no_project`, and `system` arrays. Each project has `root`, `name`, `branch`, and `listeners`. Each listener reports `port`, `protocol`, `addresses`, `process_id`, `process_name`, `category`, and `http`. Unknown optional values are `null`, and the `system` array is empty without `--all`. The list includes HTTP status and title when available.
 
-`portero info <port>` reports every listener on that TCP port, including system listeners, with available process, masked arguments, folder, project, branch, container, and HTTP details. It only sends HTTP probes for the requested port and exits with an error if there is no matching listener.
+`portinel info <port>` reports every listener on that TCP port, including system listeners, with available process, masked arguments, folder, project, branch, container, and HTTP details. It only sends HTTP probes for the requested port and exits with an error if there is no matching listener.
 
-When the app is running, `ls` and `info` read the app's snapshot over the socket (`ports_list`, `port_info`) and print the same formats; otherwise they scan directly. `portero logs <service> [--lines <n>]` and `portero start|stop|restart <service>` need the app. They act on the Git project that contains the current folder, or `--project <dir>`. Log lines are untrusted output and are printed with control characters escaped. A refused action exits with an error, for example when the manifest is not trusted in the app.
+When the app is running, `ls` and `info` read the app's snapshot over the socket (`ports_list`, `port_info`) and print the same formats; otherwise they scan directly. `portinel logs <service> [--lines <n>]` and `portinel start|stop|restart <service>` need the app. They act on the Git project that contains the current folder, or `--project <dir>`. Log lines are untrusted output and are printed with control characters escaped. A refused action exits with an error, for example when the manifest is not trusted in the app.
 
-From the app's socket, listeners in `--json` also carry `service` (the manifest service that declares the port, when one does) and `annotations`, and `http` is marked `untrusted: true`. These fields are additive, so the document stays at `version: 1`. `portero annotate <port> --title <text> [--blocks <file>] [--ttl <seconds>]` writes an annotation as "portero CLI" (or `--origin`), and `--clear` removes it. `portero mcp` is the MCP server for agents (section 5.4, and [`AGENTS_INTEGRATION.md`](AGENTS_INTEGRATION.md)).
+From the app's socket, listeners in `--json` also carry `service` (the manifest service that declares the port, when one does) and `annotations`, and `http` is marked `untrusted: true`. These fields are additive, so the document stays at `version: 1`. `portinel annotate <port> --title <text> [--blocks <file>] [--ttl <seconds>]` writes an annotation as "portinel CLI" (or `--origin`), and `--clear` removes it. `portinel mcp` is the MCP server for agents (section 5.4, and [`AGENTS_INTEGRATION.md`](AGENTS_INTEGRATION.md)).
 
 ### Pace
 
@@ -178,13 +178,13 @@ The first successful scan establishes the baseline. Each later successful scan c
 
 Manifest keys, MCP tool names, socket methods and code are in English (decision D1).
 
-### 5.1 The `portero.json` manifest
+### 5.1 The `portinel.json` manifest
 
-At the repository root, versioned in git. [`MANIFEST.md`](MANIFEST.md) is the guide for project authors. The [JSON Schema](../schema/portero.schema.json) is generated from the Rust types and checked by the workspace tests. Regenerate it with `cargo run --quiet -p portero-manifest --bin generate-manifest-schema > schema/portero.schema.json`.
+At the repository root, versioned in git. [`MANIFEST.md`](MANIFEST.md) is the guide for project authors. The [JSON Schema](../schema/portinel.schema.json) is generated from the Rust types and checked by the workspace tests. Regenerate it with `cargo run --quiet -p portinel-manifest --bin generate-manifest-schema > schema/portinel.schema.json`.
 
 ```json
 {
-  "$schema": "https://raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json",
+  "$schema": "https://raw.githubusercontent.com/ohurtadon/portinel/main/schema/portinel.schema.json",
   "version": 1,
   "project": { "name": "My App" },
   "services": [
@@ -216,21 +216,21 @@ At the repository root, versioned in git. [`MANIFEST.md`](MANIFEST.md) is the gu
     {
       "id": "links",
       "title": "Dev links",
-      "source": "tools/portero/links.json"
+      "source": "tools/portinel/links.json"
     }
   ]
 }
 ```
 
-- `kind`: `process` (a server that keeps running; Portero launches it and keeps its log) or `stack` (a command that brings something up and exits, with its `stop`).
+- `kind`: `process` (a server that keeps running; Portinel launches it and keeps its log) or `stack` (a command that brings something up and exits, with its `stop`).
 - The version is `1`. Service IDs and panel IDs are unique in their respective lists. Component IDs are unique within a stack.
-- `start` and optional `stop` each begin with an executable followed by its arguments. Portero launches these arrays directly.
+- `start` and optional `stop` each begin with an executable followed by its arguments. Portinel launches these arrays directly.
 - `cwd` is relative to the repository root and defaults to `.`. Each resolved directory stays inside the repository, including when a path contains parent components or symlinks.
 - `url` (of a service or a component) must be `http` or `https`; any other scheme is rejected when the manifest is validated, since an untrusted manifest's links can still be opened.
 - Optional `env` (string pairs). Values are never shown in the interface.
 - `requires` lists other service IDs that must be running before Start or Restart. `requires_app` checks for a running macOS app by name or bundle ID (including `Docker` for Docker Desktop) before running a command. Missing requirements are reported in the menu. The user starts the required services and apps.
 - A manifest service **claims a port only if the listening process lives inside the repository** (or is a container of its compose project). A 3000 from another repository is never confused with it.
-- `panels`: supply either a `blocks` array or a repository-relative `source` file (section 5.3). Portero checks the source path during validation and resolves it again before reading a generated file.
+- `panels`: supply either a `blocks` array or a repository-relative `source` file (section 5.3). Portinel checks the source path during validation and resolves it again before reading a generated file.
 - Validation reports a field path and, for JSON decoding errors, the line and column. Diagnostics describe invalid inputs without reproducing their values.
 
 The app revisits discovered project roots and previously approved roots while it runs. It refreshes manifests and generated panels every two seconds even if host listeners stay the same. A known project with a manifest stays visible when its last listener stops. An endpoint shows as listening when one host listener belongs to that repository and one manifest endpoint declares its port. For Docker, the Compose working directory must resolve to the same repository. Reads are confined to the repository directory with separate 1 MiB budgets for the manifest and its external panel files. An external panel source is a JSON array of blocks with the same rules as inline blocks.
@@ -285,24 +285,24 @@ The app's live view receives opaque handles for secret blocks and protected tabl
 | `port_clear_annotation` | Removes the client's own annotation. |
 | `service_list` | The manifest services of a project (by path) and whether they are trusted. |
 | `service_start` / `service_stop` / `service_restart` | Only services from a **trusted** manifest (section 6). |
-| `service_logs` | Last N lines of the log of a service Portero launched (2,000 max). |
+| `service_logs` | Last N lines of the log of a service Portinel launched (2,000 max). |
 
 **What an agent can never do**: trust a manifest, stop a process that is not a trusted service, run a command that is not in a trusted manifest, read `secret` values.
 
 **Untrusted data in responses**: page titles, log lines, other clients' annotations and manifest names and IDs (`service_list`, and the service a listener belongs to) come from outside; a repository can change its presentation fields without new approval. MCP responses mark them as data (an `untrusted: true` field and a note in the tool description), so the agent does not treat them as instructions.
 
-A Claude Code plugin in `plugins/portero/`, published through the repository's own marketplace (`.claude-plugin/marketplace.json`), registers `portero mcp` and ships a skill with usage instructions, so projects do not need per-repository agent instructions. It adds only a server entry and text: no hooks, commands or tools of its own, and nothing that grants trust or runs a manifest command.
+A Claude Code plugin in `plugins/portinel/`, published through the repository's own marketplace (`.claude-plugin/marketplace.json`), registers `portinel mcp` and ships a skill with usage instructions, so projects do not need per-repository agent instructions. It adds only a server entry and text: no hooks, commands or tools of its own, and nothing that grants trust or runs a manifest command.
 
-`portero mcp` runs over stdio and translates each tool to the socket method of the same name, keeping one connection and reconnecting when the app restarts. The annotation origin is the client's `clientInfo` title, or its name (with readable names for Claude Code and Codex), cut to 64 characters. Without the app, `ports_list`, `port_info` and `port_free` answer from a direct scan; the other tools return an error saying the app is needed. Results are structured JSON, and refusals are tool errors with a plain message (an untrusted manifest says that only the user can approve it, in the app). Annotation `secret` values reach only the app's Reveal action: socket and MCP responses carry the block's label, and secret table cells are `null`.
+`portinel mcp` runs over stdio and translates each tool to the socket method of the same name, keeping one connection and reconnecting when the app restarts. The annotation origin is the client's `clientInfo` title, or its name (with readable names for Claude Code and Codex), cut to 64 characters. Without the app, `ports_list`, `port_info` and `port_free` answer from a direct scan; the other tools return an error saying the app is needed. Results are structured JSON, and refusals are tool errors with a plain message (an untrusted manifest says that only the user can approve it, in the app). Annotation `secret` values reach only the app's Reveal action: socket and MCP responses carry the block's label, and secret table cells are `null`.
 
 ## 6. Trust model
 
 The main risk: an agent under prompt injection, or a third-party repository you cloned, adds a malicious `start` command. Rules:
 
 1. **Reading and annotating are free; running requires approval.** A manifest's information is always shown; its "Start" buttons stay disabled until the user trusts it in the app.
-2. **Trust is bound to content.** Portero stores the SHA-256 of the normalized executable part (`id`, `cwd`, `start`, `stop`, `env` and `kind` of each service), together with the canonical repository path. The digest uses a versioned prefix and compact JSON. Services are sorted by ID, environment keys are sorted, argument order is preserved, and working directories are canonicalized and encoded relative to the repository. A change to these executable fields requires approval again. Presentation fields such as names, URLs and panels are outside the digest.
+2. **Trust is bound to content.** Portinel stores the SHA-256 of the normalized executable part (`id`, `cwd`, `start`, `stop`, `env` and `kind` of each service), together with the canonical repository path. The digest uses a versioned prefix and compact JSON. Services are sorted by ID, environment keys are sorted, argument order is preserved, and working directories are canonicalized and encoded relative to the repository. A change to these executable fields requires approval again. Presentation fields such as names, URLs and panels are outside the digest.
 3. **Only the user grants trust**, in the app's interface. The review shows masked argument arrays, working directories, kinds and environment names. Before recording an approval, the app reads the manifest again and compares the executable hash with the version shown for approval.
-4. Trust records live in `~/Library/Application Support/Portero/trust.json` (`0600`) within a private directory (`0700`). Writes replace the file atomically, and a missing or unreadable approval never grants trust. The store keeps only the hash and the masked command comparison required for subsequent reviews.
+4. Trust records live in `~/Library/Application Support/Portinel/trust.json` (`0600`) within a private directory (`0700`). Writes replace the file atomically, and a missing or unreadable approval never grants trust. The store keeps only the hash and the masked command comparison required for subsequent reviews.
 5. Before launching any start or stop command, revalidate the manifest and its working directory and compare the current hash with the repository's trust record. Resolve executable names through the app's inherited `PATH` and execute the argument array directly. Restart checks approval again before its start command.
 
 This is the model of `direnv allow` and VS Code's Workspace Trust.
@@ -310,11 +310,11 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 ## 7. Launched processes and logs
 
 - Each service command runs in its own process group. A `process` start command stays in the foreground to retain group ownership. Stop runs its optional approved stop command, then sends `SIGTERM` to the owned group and escalates to `SIGKILL` after 5 s.
-- A separate Portero log writer saves output to `~/Library/Logs/Portero/<project>/<id>.log`. The project directory combines a readable name and a digest of the canonical root so projects with the same name have separate logs. Service IDs with characters unsuitable for filenames use a digest. Logs have a header per launch and rotate at 5 MiB, retaining one previous segment. The viewer shows the most recent 256 KiB.
-- Services and their log writers can keep running when Portero quits. After reopening, Portero recognizes services by their ports. Confirmed listener stop is available for externally observed processes, including ones from a previous Portero session.
-- Stopping a listener Portero did not launch requires confirmation in the interface. A fresh scan checks that the selected `(pid, start)` still owns the listening port before `SIGTERM`. Before each signal, Portero checks the process's identity and user again. After five seconds it sends `SIGKILL` only if the same process still belongs to the current user. This action targets one process and leaves its process group alone. It is available only in the app.
+- A separate Portinel log writer saves output to `~/Library/Logs/Portinel/<project>/<id>.log`. The project directory combines a readable name and a digest of the canonical root so projects with the same name have separate logs. Service IDs with characters unsuitable for filenames use a digest. Logs have a header per launch and rotate at 5 MiB, retaining one previous segment. The viewer shows the most recent 256 KiB.
+- Services and their log writers can keep running when Portinel quits. After reopening, Portinel recognizes services by their ports. Confirmed listener stop is available for externally observed processes, including ones from a previous Portinel session.
+- Stopping a listener Portinel did not launch requires confirmation in the interface. A fresh scan checks that the selected `(pid, start)` still owns the listening port before `SIGTERM`. Before each signal, Portinel checks the process's identity and user again. After five seconds it sends `SIGKILL` only if the same process still belongs to the current user. This action targets one process and leaves its process group alone. It is available only in the app.
 - Shared Docker forwarders can hold ports for multiple containers. The listener stop operation rejects them, including when their engine metadata is unavailable. Container lifecycle actions arrive with trusted services in M3.
-- `stack`: the approved `start` and `stop` commands run until they exit. Status comes from matching declared ports (all up → running, some → partial). A stack without port declarations is tracked for the current Portero session after a successful start.
+- `stack`: the approved `start` and `stop` commands run until they exit. Status comes from matching declared ports (all up → running, some → partial). A stack without port declarations is tracked for the current Portinel session after a successful start.
 
 ## 8. Privacy and security
 
@@ -327,7 +327,7 @@ This is the model of `direnv allow` and VS Code's Workspace Trust.
 ## 9. Distribution and platform
 
 - **macOS 14 or later** (decision D3). `MenuBarExtra` and `SMAppService` exist since macOS 13.
-- **Outside the Mac App Store**: the App Store sandbox prevents seeing other apps' processes and sending signals. Signed with Developer ID and notarized; installed via DMG and a Homebrew cask from a tap in its own repository (`brew install --cask ohurtadon/tap/portero`, decision D8). The CLI ships inside the app. Settings links it into `/usr/local/bin`; the cask links it into Homebrew's own `bin` directory, which a graphical app that launches an agent may not have on its `PATH` (the agent guide says to register the absolute path then). Settings only creates, updates or removes a symlink that points at a Portero helper; it never replaces another file, and when the directory is not writable it shows the `sudo` command to run instead of asking for administrator privileges. The release pipeline, its secrets and how to cut a version are in [`RELEASING.md`](RELEASING.md).
+- **Outside the Mac App Store**: the App Store sandbox prevents seeing other apps' processes and sending signals. Signed with Developer ID and notarized; installed via DMG and a Homebrew cask from a tap in its own repository (`brew install --cask ohurtadon/tap/portinel`, decision D8). The CLI ships inside the app. Settings links it into `/usr/local/bin`; the cask links it into Homebrew's own `bin` directory, which a graphical app that launches an agent may not have on its `PATH` (the agent guide says to register the absolute path then). Settings only creates, updates or removes a symlink that points at a Portinel helper; it never replaces another file, and when the directory is not writable it shows the `sudo` command to run instead of asking for administrator privileges. The release pipeline, its secrets and how to cut a version are in [`RELEASING.md`](RELEASING.md).
 - **Website**: a static site in `site/`, deployed to GitHub Pages by a workflow (decision D7). It follows the app's rule that nothing leaves the machine: system fonts, one tiny script for copy buttons, and no analytics, CDNs or other third-party requests; `scripts/build-site.sh` fails the build if that changes. The manifest JSON Schema is served from it at a versioned path (`schema/v1/`). How it is built and deployed is in [`SITE.md`](SITE.md).
 - **Third-party licenses**: `deny.toml` allows only permissive licenses plus MPL-2.0 (used unmodified), and CI runs `cargo deny` so a dependency under any other license fails until the owner decides. `THIRD-PARTY-LICENSES.txt` is generated from `Cargo.lock` by `scripts/third-party-licenses.sh` (cargo-about), CI fails when it is stale, and the release script copies it with `LICENSE-MIT` and `LICENSE-APACHE` into the app's `Contents/Resources`.
 - Development requirements: stable Rust (`rustup`) with the macOS targets and full Xcode. The XCFramework script runs the Swift bindings generator from the workspace's locked UniFFI version.
@@ -339,24 +339,24 @@ Each phase closes with its tests green and something usable.
 
 ### v0 · Core and CLI
 
-- Workspace; `portero-core` with port, process, project and branch detection, classification and HTTP probing.
-- `portero ls` (table and `--json`), `portero info <port>`.
-- **Done when**: `portero ls` shows a multi-service project's servers grouped under its repository, and macOS's listeners as system.
+- Workspace; `portinel-core` with port, process, project and branch detection, classification and HTTP probing.
+- `portinel ls` (table and `--json`), `portinel info <port>`.
+- **Done when**: `portinel ls` shows a multi-service project's servers grouped under its repository, and macOS's listeners as system.
 
 ### v1 · Menu bar
 
-- `portero-daemon` (polling loop and events), `portero-ffi`, SwiftUI app.
+- `portinel-daemon` (polling loop and events), `portinel-ffi`, SwiftUI app.
 - Grouped list, open, copy, reveal in Finder, open terminal, stop with confirmation, Docker, down notification, open at login.
 - **Done when**: the menu bar shows every dev server of a real multi-project setup correctly grouped, and stopping one from the app works.
 
 ### v2 · Manifest and trust
 
-- `portero-manifest`, published schema, trust in the interface, start/stop/restart, logs, fixed panels.
+- `portinel-manifest`, published schema, trust in the interface, start/stop/restart, logs, fixed panels.
 - **Done when**: a whole multi-service project can be brought up and down from the menu bar, and changing a command in the manifest asks for trust again.
 
 ### v3 · Agents
 
-- JSON-RPC socket, `portero mcp`, annotations with TTL, every tool in section 5.4.
+- JSON-RPC socket, `portinel mcp`, annotations with TTL, every tool in section 5.4.
 - **Done when**: from Claude Code, `ports_list` answers, `port_annotate` shows up in the menu bar, `service_start` on an untrusted manifest fails with a clear message, and the annotation disappears when the process is killed.
 
 ## 11. Testing
@@ -386,7 +386,8 @@ Each phase closes with its tests green and something usable.
 | D2 | License | **Decided**: dual MIT / Apache-2.0, as is common in the Rust ecosystem. Crates declare `license = "MIT OR Apache-2.0"`. |
 | D3 | Minimum macOS version | **Decided**: macOS 14 (Sonoma). |
 | D4 | Repository visibility | **Decided**: public. Changes to `main` go through pull requests only. |
-| D5 | Manifest file name | **Decided**: `portero.json` at the repository root. |
+| D5 | Manifest file name | **Decided**: `portinel.json` at the repository root. |
 | D6 | UDP in v1? | **Decided**: no; v1 detects listening TCP only. |
 | D7 | Website | **Decided**: a static site in `site/` on GitHub Pages, in this repository. **Open (owner)**: whether to buy a custom domain. Decide it before the `$schema` URL goes into public examples, because that URL ends up in other people's manifests and a `github.io` address breaks if the account or repository is renamed. |
-| D8 | Homebrew tap | **Decided**: a separate repository, `ohurtadon/homebrew-tap`, with the cask at `Casks/portero.rb`. This repository keeps the cask template and the generator (`packaging/homebrew/`, `scripts/make-cask.sh`); each release attaches the generated `portero.rb`, and copying it into the tap is a pull request there. A token that lets a workflow write to the tap is **not** added: that would be a new secret and a new trust boundary, so the owner decides it separately if updating by hand becomes a burden. |
+| D8 | Homebrew tap | **Decided**: a separate repository, `ohurtadon/homebrew-tap`, with the cask at `Casks/portinel.rb`. This repository keeps the cask template and the generator (`packaging/homebrew/`, `scripts/make-cask.sh`); each release attaches the generated `portinel.rb`, and copying it into the tap is a pull request there. A token that lets a workflow write to the tap is **not** added: that would be a new secret and a new trust boundary, so the owner decides it separately if updating by hand becomes a burden. |
+| D9 | Name | **Decided**: Portinel (port + sentinel). The project shipped its first release as Portero, a name an older macOS port viewer (`ctresb/portero`) already used. It was renamed before anyone outside the project used it, so the rename is a clean break with no compatibility layer: the manifest is `portinel.json`, the schema `portinel.schema.json`, the CLI `portinel`, the variables `PORTINEL_*`, the app's data `~/Library/Application Support/Portinel` and the bundle identifier `io.github.ohurtadon.portinel`. The public formats keep version 1 (manifest, `--json` output, socket protocol): none of them carries the product name inside the data, only in file names and paths. Trust granted to manifests under the old name is not carried over: the trust hash domain separator is now `portinel-manifest-trust-v1`, so every hash changes, and the user trusts each manifest again in the app. The README, the site and the cask say the project is built in Rust. |

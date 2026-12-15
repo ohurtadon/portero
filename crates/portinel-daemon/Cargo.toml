@@ -1,0 +1,30 @@
+[package]
+name = "portinel-daemon"
+description = "Portinel's live state: polling, events, annotations, trust and launched services."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# Not published: only portinel-core and portinel-manifest go to crates.io.
+publish = false
+
+[dependencies]
+portinel-core = { path = "../portinel-core" }
+portinel-manifest = { path = "../portinel-manifest" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
+
+[target.'cfg(unix)'.dependencies]
+bollard.workspace = true
+rustix.workspace = true
+sysinfo.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { workspace = true, features = ["io-util", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

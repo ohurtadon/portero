@@ -1,0 +1,12 @@
+{
+  "name": "portinel",
+  "version": "0.1.0",
+  "description": "Use Portinel from Claude Code: see what listens on the machine, find free ports, label dev servers and run the services of trusted manifests.",
+  "author": {
+    "name": "ohurtadon"
+  },
+  "homepage": "https://github.com/ohurtadon/portinel",
+  "repository": "https://github.com/ohurtadon/portinel",
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["ports", "dev-servers", "macos", "mcp"]
+}

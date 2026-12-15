@@ -1,6 +1,6 @@
-# Portero: development plan
+# Portinel: development plan
 
-How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. The design says **what** and **why**; this plan says **in which order** and **when each step is done**.
+How Portinel goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. The design says **what** and **why**; this plan says **in which order** and **when each step is done**.
 
 ## Status
 
@@ -11,7 +11,7 @@ How Portero goes from the design ([`DESIGN.md`](DESIGN.md)) to a released app. T
 | M2 · Menu bar app (design v1) | In progress |
 | M3 · Manifest and trust (design v2) | In progress |
 | M4 · Agents: socket and MCP (design v3) | In progress |
-| M5 · Release | In progress |
+| M5 · Release | In progress (rename to Portinel, M5.4) |
 
 Update this table, and the task checkboxes, in the same pull request that completes the work.
 
@@ -32,8 +32,8 @@ Goal: an empty but complete workspace where CI checks every PR.
 
 - [x] `Cargo.toml` workspace with `resolver = "3"`, shared `[workspace.package]` (`edition = "2024"`, `license = "MIT OR Apache-2.0"`, `repository`), and shared `[workspace.lints]` (deny `unsafe_code` except where a crate opts in, `clippy::pedantic` as warn).
 - [x] `rust-toolchain.toml` pinned to `stable` with `rustfmt` and `clippy`.
-- [x] Empty crates under `crates/`: `portero-core`, `portero-manifest`, `portero-daemon`, `portero-cli` (binary `portero`), `portero-ffi`. Each with a one-line crate doc comment.
-- [x] `.github/workflows/ci.yml`: on pull requests and pushes to `main`; jobs `fmt`, `clippy`, `test` on `macos-latest`, plus `test` on `ubuntu-latest` for `portero-core` and `portero-manifest`. Use `permissions: contents: read`. Pin actions to full commit SHAs.
+- [x] Empty crates under `crates/`: `portinel-core`, `portinel-manifest`, `portinel-daemon`, `portinel-cli` (binary `portinel`), `portinel-ffi`. Each with a one-line crate doc comment.
+- [x] `.github/workflows/ci.yml`: on pull requests and pushes to `main`; jobs `fmt`, `clippy`, `test` on `macos-latest`, plus `test` on `ubuntu-latest` for `portinel-core` and `portinel-manifest`. Use `permissions: contents: read`. Pin actions to full commit SHAs.
 - [x] `.github/dependabot.yml` for `cargo` and `github-actions`, weekly.
 - [x] `.github/ISSUE_TEMPLATE/` with `bug.yml` and `feature.yml`, and `.github/pull_request_template.md` (what, why, how it was tested, design section touched).
 - [ ] After the first green CI run: add the CI jobs (`fmt`, `clippy`, `test (macOS)`, `test (Linux)`, `harness`) as **required status checks** to the `Protect main` ruleset (owner approval needed to change the ruleset).
@@ -42,13 +42,13 @@ Goal: an empty but complete workspace where CI checks every PR.
 
 ## M1 · Core and CLI (design v0)
 
-Goal: `portero ls` is already useful on its own.
+Goal: `portinel ls` is already useful on its own.
 
 ### Spike first
 
 - [x] Small spike (throwaway branch, findings written into the PR description): does the `listeners` crate give PID for every listening TCP socket on macOS, including Docker Desktop's? Can `sysinfo`/`libproc` read the working directory and start time of same-user processes? Measure the cost of one full scan. The answer decides between `listeners` and direct `libproc` (design, section 4). **Result**: `listeners` + `sysinfo`, no `libproc` (findings in the PR that closed this task).
 
-### `portero-core`
+### `portinel-core`
 
 - [x] Model types: `Listener` (port, protocol, addresses: IPv4 and IPv6 of one port are one listener), `ProcessInfo` (pid, start time, name, executable, command line, cwd, uid), `ProcessId = (pid, start)`, `Project` (root, name, branch), `Category` (`System`, `Development`, `NoProject`). `serde` on all of them.
 - [x] `PortSource` trait with the system implementation (`listeners` + `sysinfo`, macOS and Linux) and a fixture implementation for tests.
@@ -60,15 +60,15 @@ Goal: `portero ls` is already useful on its own.
 
 ### M1 CLI PR · List and inspect local listeners
 
-- [x] `portero ls`: table grouped by project; `--json` with a versioned shape (`"version": 1`); `--all` to include system listeners.
-- [x] `portero info <port>`: process, command line (masked), folder, project, probe result.
+- [x] `portinel ls`: table grouped by project; `--json` with a versioned shape (`"version": 1`); `--all` to include system listeners.
+- [x] `portinel info <port>`: process, command line (masked), folder, project, probe result.
 - [x] Integration test: start an HTTP server on a free port inside a temporary Git repository and verify its group, branch, title, and port details with the compiled CLI. Run it in macOS and Linux CI.
 
-**Done when**: on the owner's machine, `portero ls` groups real dev servers by repository and branch and puts macOS's listeners under System; CI green on macOS and Linux.
+**Done when**: on the owner's machine, `portinel ls` groups real dev servers by repository and branch and puts macOS's listeners under System; CI green on macOS and Linux.
 
 ## M2 · Menu bar app (design v1)
 
-Goal: the app replaces running `portero ls` by hand.
+Goal: the app replaces running `portinel ls` by hand.
 
 ### M2.1 PR · Live snapshots and events
 
@@ -110,82 +110,91 @@ Goal: projects declare their services, and the user can start them safely.
 
 ### M3.1 PR · Manifest format, validation, and trust hash
 
-- [x] Rust types for `portero.json` (design, section 5.1) and a derived JSON Schema in `schema/portero.schema.json` with a CI freshness test.
+- [x] Rust types for `portinel.json` (design, section 5.1) and a derived JSON Schema in `schema/portinel.schema.json` with a CI freshness test.
 - [x] Validation with field paths and JSON decoding positions for unknown keys, duplicate IDs, commands, repository-contained working directories and HTTP/HTTPS URLs.
 - [x] Trust hash: SHA-256 over the normalized executable fields (`id`, `cwd`, `start`, `stop`, `env`, `kind`). Tests distinguish execution changes from presentation edits.
 
 ### M3.2 PR · Manifest discovery and trust in the app
 
-- [x] Discover `portero.json` at each project root and reload it independently of listener changes.
-- [x] Persist approvals in `~/Library/Application Support/Portero/trust.json` (`0600`), with the canonical repository path and executable hash.
+- [x] Discover `portinel.json` at each project root and reload it independently of listener changes.
+- [x] Persist approvals in `~/Library/Application Support/Portinel/trust.json` (`0600`), with the canonical repository path and executable hash.
 - [x] Match declared endpoints to unambiguous listeners owned by the repository or its Compose project.
 - [x] Show declared services and trust state, with an app-only approval flow that previews command changes and checks the reviewed revision again before saving.
 - [x] Render inline and file-backed panels as typed blocks. Reveal secret values and table cells only through an explicit action.
 
 ### M3.3 PR · Trusted service execution and logs
 
-- [x] Start/stop/restart for trusted `process` and `stack` services, no shell, own process group, logs at `~/Library/Logs/Portero/<project>/<id>.log` with a header per launch and rotation at 5 MiB; `requires` and `requires_app` checks.
+- [x] Start/stop/restart for trusted `process` and `stack` services, no shell, own process group, logs at `~/Library/Logs/Portinel/<project>/<id>.log` with a header per launch and rotation at 5 MiB; `requires` and `requires_app` checks.
 - [x] Add service actions in the app, including "Start" for stopped services and "Partial" for stacks. Disable actions while a manifest is untrusted or its commands need approval again.
 - [x] Port rows carry the service actions (Start on a closed favorite, Restart on a listening port) and are named after the manifest service or the agent's annotation instead of the process name.
 - [x] A star on each service block marks all the ports the service declares as favorites; the Favorites filter lists those services, and a closed favorite of a service is shown by its block instead of a duplicate row.
 - [x] Log viewer for launched services.
 
-**Done when**: a multi-service project can be brought up and down entirely from the menu bar; editing a command in its `portero.json` disables its actions until trusted again.
+**Done when**: a multi-service project can be brought up and down entirely from the menu bar; editing a command in its `portinel.json` disables its actions until trusted again.
 
 ## M4 · Agents: socket and MCP (design v3)
 
-Goal: coding agents can ask Portero what is running and add context.
+Goal: coding agents can ask Portinel what is running and add context.
 
 ### M4.1 PR · Authenticated local socket and CLI
 
-- [x] Unix socket at `~/Library/Application Support/Portero/portero.sock` in a `0700` directory; reject peers with a different uid (`getpeereid`); JSON-RPC 2.0, one message per line; `subscribe` for events.
-- [x] CLI talks to the socket when the app is running and falls back to direct read-only mode otherwise. Add `portero logs` and `portero start|stop`, with the daemon enforcing existing trust checks.
+- [x] Unix socket at `~/Library/Application Support/Portinel/portinel.sock` in a `0700` directory; reject peers with a different uid (`getpeereid`); JSON-RPC 2.0, one message per line; `subscribe` for events.
+- [x] CLI talks to the socket when the app is running and falls back to direct read-only mode otherwise. Add `portinel logs` and `portinel start|stop`, with the daemon enforcing existing trust checks.
 
 ### M4.2 PR · Agent tools and annotations end to end
 
 - [x] Annotation store: bound to `ProcessId`, optional TTL (24 h max), one per origin and port, size and rate limits (design, section 5.2); dropped when the process dies.
-- [x] Add `portero annotate` over the socket.
-- [x] `portero mcp`: MCP server over stdio with `rmcp`, translating to the socket; every tool in design section 5.4; untrusted fields marked; no tool can grant trust or read secrets.
+- [x] Add `portinel annotate` over the socket.
+- [x] `portinel mcp`: MCP server over stdio with `rmcp`, translating to the socket; every tool in design section 5.4; untrusted fields marked; no tool can grant trust or read secrets.
 - [x] App shows annotations with their origin ("from Claude Code").
-- [x] Docs: `docs/AGENTS_INTEGRATION.md` explaining how to register Portero in Claude Code, Codex and other MCP clients, and a `portero.json` guide (`docs/MANIFEST.md`).
-- [x] End-to-end test: start a server, annotate it through `portero mcp`, see it in a snapshot, kill the server, see the annotation gone; `service_start` on an untrusted manifest fails with a clear message.
+- [x] Docs: `docs/AGENTS_INTEGRATION.md` explaining how to register Portinel in Claude Code, Codex and other MCP clients, and a `portinel.json` guide (`docs/MANIFEST.md`).
+- [x] End-to-end test: start a server, annotate it through `portinel mcp`, see it in a snapshot, kill the server, see the annotation gone; `service_start` on an untrusted manifest fails with a clear message.
 
 ### M4.3 PR · Claude Code plugin (independent)
 
 Independent of M5: it needs no release, only the CLI on the `PATH`.
 
-- [x] Plugin `portero` (`plugins/portero/`): registers `portero mcp` and ships a skill that tells the agent when to use Portero; no hooks, commands or tools of its own.
+- [x] Plugin `portinel` (`plugins/portinel/`): registers `portinel mcp` and ships a skill that tells the agent when to use Portinel; no hooks, commands or tools of its own.
 - [x] The repository is a plugin marketplace (`.claude-plugin/marketplace.json`); `claude plugin validate` passes for both.
 - [x] Docs: plugin install in `docs/AGENTS_INTEGRATION.md`, with an instructions snippet for clients that have no plugin.
-- [x] Codex: verified. OpenAI documents an equivalent plugin format (skills and MCP servers in a marketplace), but its manifest layout is still in transition and cannot be tested against a stable release yet, so it is not shipped now: it waits in [#40](https://github.com/ohurtadon/portero/issues/40). Until then Codex uses `codex mcp add` and the snippet.
-- [x] README: a section on using Portero with AI coding agents, with the plugin install. The full quick start with screenshots stays in M5.2.
+- [x] Codex: verified. OpenAI documents an equivalent plugin format (skills and MCP servers in a marketplace), but its manifest layout is still in transition and cannot be tested against a stable release yet, so it is not shipped now: it waits in [#40](https://github.com/ohurtadon/portinel/issues/40). Until then Codex uses `codex mcp add` and the snippet.
+- [x] README: a section on using Portinel with AI coding agents, with the plugin install. The full quick start with screenshots stays in M5.2.
 
 **Done when**: from Claude Code, `ports_list` answers, `port_annotate` shows up in the menu bar, an untrusted `service_start` is refused, and annotations disappear with their process.
 
 ## M5 · Release
 
-Goal: anyone can install Portero.
+Goal: anyone can install Portinel.
 
 - [x] Owner decision: Apple Developer Program account for Developer ID signing and notarization. **Decided**: the owner has the account; CI signs and notarizes with an App Store Connect API key (setup in [`RELEASING.md`](RELEASING.md)).
 
 ### M5.1 PR · Signed release artifacts
 
-- [x] Release workflow on tags (`v*`): build the universal app, sign, notarize, staple, DMG, GitHub Release with checksums (`release.yml`, `scripts/package-release.sh`). Verified with a manual run on `main`: the DMG and the app inside pass `spctl` as "Notarized Developer ID", the tickets are stapled and the checksums match. The tag path (on-main check, draft release) ran for `v0.1.0`: the draft carried the DMG, `SHA256SUMS` and `portero.rb`, and the DMG and the app inside passed `spctl`, `stapler` and the checksum again. Published as 0.1.0.
+- [x] Release workflow on tags (`v*`): build the universal app, sign, notarize, staple, DMG, GitHub Release with checksums (`release.yml`, `scripts/package-release.sh`). Verified with a manual run on `main`: the DMG and the app inside pass `spctl` as "Notarized Developer ID", the tickets are stapled and the checksums match. The tag path (on-main check, draft release) ran for `v0.1.0`: the draft carried the DMG, `SHA256SUMS` and `portinel.rb`, and the DMG and the app inside passed `spctl`, `stapler` and the checksum again. Published as 0.1.0.
 
 ### M5.2 PR · Installation and quick start
 
-- [x] Homebrew cask template and generator in this repository (`packaging/homebrew/portero.rb.in`, `scripts/make-cask.sh`): `release.yml` attaches the cask of each release as `portero.rb`, and CI and `scripts/verify.sh cask` keep the template in step with the packaging script. The tap is a separate repository (decision D8).
+- [x] Homebrew cask template and generator in this repository (`packaging/homebrew/portinel.rb.in`, `scripts/make-cask.sh`): `release.yml` attaches the cask of each release as `portinel.rb`, and CI and `scripts/verify.sh cask` keep the template in step with the packaging script. The tap is a separate repository (decision D8).
 - [x] Tap repository `ohurtadon/homebrew-tap` created (public, `main` protected) and the cask of 0.1.0 published in it. `brew style` and `brew audit --cask` pass. Steps in [`RELEASING.md`](RELEASING.md).
-- [x] Check the cask on a clean Mac (a second administrator user): `brew install --cask ohurtadon/tap/portero`, opening the app without a Gatekeeper warning, `portero ls` from a new terminal and `brew uninstall --cask`. **Done** for 0.1.0, with a Homebrew prefix of the test user's own (`~/homebrew`), because a second user cannot share `/opt/homebrew` (see [`RELEASING.md`](RELEASING.md)): the install worked, `spctl` accepts the app as Notarized Developer ID with the quarantine set, the app opened with no warning and listed ports, `portero ls` ran, and the uninstall quit the app and removed the app and the link. Homebrew 7 asks to confirm trust (`y/n`) on the first install; the tap's README, the README and the site now say so. Not exercised: the default `/opt/homebrew` prefix. `portero --version` joins the check with [#43](https://github.com/ohurtadon/portero/issues/43).
-- [x] CLI install from the app's Settings: a symlink to `/usr/local/bin/portero` that Settings creates, updates (app moved) and removes, never touching a file or a link that is not Portero's. When the directory is not writable it shows the `sudo` command instead of asking for privileges.
-- [x] CLI install from the cask (`binary` stanza, already in the template): after a clean install `portero` resolved from a new terminal to the link the cask made in Homebrew's `bin`, and the uninstall removed it.
-- [x] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples. Already served from `raw.githubusercontent.com/ohurtadon/portero/main/schema/portero.schema.json` (public repository) and used in the design and the manifest guide.
-- [x] Website on GitHub Pages: a static site in `site/` (no scripts or assets from other origins) deployed by `pages.yml`, which also serves the schema at `schema/v1/portero.schema.json`. Live at `https://ohurtadon.github.io/portero/` ([`SITE.md`](SITE.md)). Moving the `$schema` examples to the site's URL waits on the custom domain decision (D7).
+- [x] Check the cask on a clean Mac (a second administrator user): `brew install --cask ohurtadon/tap/portinel`, opening the app without a Gatekeeper warning, `portinel ls` from a new terminal and `brew uninstall --cask`. **Done** for 0.1.0, with a Homebrew prefix of the test user's own (`~/homebrew`), because a second user cannot share `/opt/homebrew` (see [`RELEASING.md`](RELEASING.md)): the install worked, `spctl` accepts the app as Notarized Developer ID with the quarantine set, the app opened with no warning and listed ports, `portinel ls` ran, and the uninstall quit the app and removed the app and the link. Homebrew 7 asks to confirm trust (`y/n`) on the first install; the tap's README, the README and the site now say so. Not exercised: the default `/opt/homebrew` prefix. `portinel --version` joins the check with [#43](https://github.com/ohurtadon/portinel/issues/43).
+- [x] CLI install from the app's Settings: a symlink to `/usr/local/bin/portinel` that Settings creates, updates (app moved) and removes, never touching a file or a link that is not Portinel's. When the directory is not writable it shows the `sudo` command instead of asking for privileges.
+- [x] CLI install from the cask (`binary` stanza, already in the template): after a clean install `portinel` resolved from a new terminal to the link the cask made in Homebrew's `bin`, and the uninstall removed it.
+- [x] Publish the manifest JSON Schema at a stable URL and set it in the `$schema` examples. Already served from `raw.githubusercontent.com/ohurtadon/portinel/main/schema/portinel.schema.json` (public repository) and used in the design and the manifest guide.
+- [x] Website on GitHub Pages: a static site in `site/` (no scripts or assets from other origins) deployed by `pages.yml`, which also serves the schema at `schema/v1/portinel.schema.json`. Live at `https://ohurtadon.github.io/portinel/` ([`SITE.md`](SITE.md)). Moving the `$schema` examples to the site's URL waits on the custom domain decision (D7).
 - [x] README install instructions and quick start. **Decided**: the README carries no screenshots.
 
 ### M5.3 optional PR · Rust crate publication
 
-- [x] Prepare `portero-core` and `portero-manifest` for crates.io: package metadata and a README each, and `publish = false` on the other crates so they cannot be published by mistake. `cargo publish --dry-run` passes for both.
+- [x] Prepare `portinel-core` and `portinel-manifest` for crates.io: package metadata and a README each, and `publish = false` on the other crates so they cannot be published by mistake. `cargo publish --dry-run` passes for both.
 - [ ] Publish them (reserve the names). It cannot be undone, only yanked, and it needs the owner's go-ahead and a decision on the version to publish (they follow the workspace version, `0.1.0`). This block is independent of Homebrew and the app release.
 
-**Done when**: a clean Mac installs Portero from Homebrew, it opens without Gatekeeper warnings, and the quick start works as written.
+### M5.4 PR · Rename to Portinel (decision D9)
+
+The items of M5.1 and M5.2 were first done under the former name, Portero, and the release `v0.1.0` went out with it. This block redoes what the name touches.
+
+- [x] Rename in this repository: crates, CLI, manifest and schema file names, environment variables, data paths, bundle identifier, Xcode project, assets, String Catalogs, site, docs, scripts, workflows, cask template and Claude Code plugin. Say the project is built in Rust in the README, the site and the cask.
+- [ ] Rename the GitHub repository to `ohurtadon/portinel` and check the site at `https://ohurtadon.github.io/portinel/`.
+- [ ] Remove the Portero release and tag `v0.1.0`, and release Portinel 0.1.0 from the renamed repository.
+- [ ] In the tap, replace `Casks/portero.rb` with `Casks/portinel.rb` and repeat the clean-Mac check.
+
+**Done when**: a clean Mac installs Portinel from Homebrew, it opens without Gatekeeper warnings, and the quick start works as written.
