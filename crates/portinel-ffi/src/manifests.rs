@@ -21,7 +21,7 @@ use crate::manifest_model::{
 use crate::model::{MenuGroup, MenuState};
 use crate::service_control::{ServiceError, ServiceState};
 use crate::service_runner::ApprovedService;
-use crate::trust_store::{TrustRecord, TrustRecords, TrustStore};
+use crate::trust_store::{TrustKey, TrustRecord, TrustRecords, TrustStore};
 
 const FILE_LIMIT: u64 = 1024 * 1024;
 
@@ -68,20 +68,23 @@ impl SecretProjection<'_> {
 }
 
 impl AppManifests {
-    pub(crate) fn new(directory: Option<PathBuf>) -> Self {
+    /// Without a directory or a key there is no store, and nothing is trusted.
+    pub(crate) fn new(directory: Option<PathBuf>, key: Option<TrustKey>) -> Self {
         Self {
-            store: directory.map(TrustStore::new),
+            store: directory
+                .zip(key)
+                .map(|(directory, key)| TrustStore::new(directory, key)),
             ..Self::default()
         }
     }
 
-    pub(crate) fn local() -> Self {
+    pub(crate) fn local(key: Option<TrustKey>) -> Self {
         let directory = if cfg!(target_os = "macos") {
             std::env::home_dir().map(|home| home.join("Library/Application Support/Portinel"))
         } else {
             None
         };
-        Self::new(directory)
+        Self::new(directory, key)
     }
 
     pub(crate) fn refresh(&mut self, state: &DaemonState) -> MenuState {
@@ -132,6 +135,7 @@ impl AppManifests {
                     None,
                     ManifestView {
                         status: TrustStatus::Invalid,
+                        external_control: false,
                         invalid_location,
                         revision: None,
                         services: Vec::new(),
@@ -217,16 +221,43 @@ impl AppManifests {
 
     pub(crate) fn approve(&self, root: &str, expected: &str) -> Result<(), ManifestActionError> {
         let current = self.current(root, expected)?;
+        // The user's choice about the CLI and agents outlives a new revision of the commands.
+        let external = self
+            .records()?
+            .get(root)
+            .is_some_and(|record| record.external);
+        self.save(
+            root,
+            TrustRecord {
+                hash: expected.into(),
+                reviewed: executions(&current.manifest),
+                external,
+            },
+        )
+    }
+
+    /// Allows or forbids the CLI and agents to act on the services of an approved revision.
+    pub(crate) fn set_external_control(
+        &self,
+        root: &str,
+        expected: &str,
+        allowed: bool,
+    ) -> Result<(), ManifestActionError> {
+        self.current(root, expected)?;
+        let mut record = self
+            .records()?
+            .remove(root)
+            .filter(|record| record.hash == expected)
+            .ok_or(ManifestActionError::Stale)?;
+        record.external = allowed;
+        self.save(root, record)
+    }
+
+    fn save(&self, root: &str, record: TrustRecord) -> Result<(), ManifestActionError> {
         self.store
             .as_ref()
             .ok_or(ManifestActionError::StoreUnavailable)?
-            .save(
-                root.into(),
-                TrustRecord {
-                    hash: expected.into(),
-                    reviewed: executions(&current.manifest),
-                },
-            )
+            .save(root.into(), record)
             .map_err(|_| ManifestActionError::StoreUnavailable)
     }
 
@@ -244,16 +275,18 @@ impl AppManifests {
         root: &str,
         id: &str,
         revision: &str,
+        external: bool,
     ) -> Result<ApprovedService, ServiceError> {
         let loaded = self
             .current(root, revision)
             .map_err(|_| ServiceError::Untrusted)?;
         let record = self.records().map_err(|_| ServiceError::Untrusted)?;
-        if record
+        let approval = record
             .get(root)
-            .is_none_or(|record| record.hash != revision)
-        {
-            return Err(ServiceError::Untrusted);
+            .filter(|record| record.hash == revision)
+            .ok_or(ServiceError::Untrusted)?;
+        if external && !approval.external {
+            return Err(ServiceError::NotAllowed);
         }
         let (index, service) = loaded
             .manifest
@@ -484,18 +517,18 @@ impl Loaded {
     ) -> (Option<String>, ManifestView) {
         let manifest = self.manifest.manifest();
         let revision = self.manifest.trust_hash().to_string();
-        let status = match records {
+        let (status, external_control) = match records {
             Ok(records) => match self
                 .manifest
                 .repository()
                 .to_str()
                 .and_then(|key| records.get(key))
             {
-                Some(record) if record.hash == revision => TrustStatus::Trusted,
-                Some(_) => TrustStatus::Changed,
-                None => TrustStatus::Untrusted,
+                Some(record) if record.hash == revision => (TrustStatus::Trusted, record.external),
+                Some(_) => (TrustStatus::Changed, false),
+                None => (TrustStatus::Untrusted, false),
             },
-            Err(_) => TrustStatus::StoreUnavailable,
+            Err(_) => (TrustStatus::StoreUnavailable, false),
         };
         let services = services(&self.manifest, live);
         let mut budget = FILE_LIMIT;
@@ -534,6 +567,7 @@ impl Loaded {
                 .map(|project| project.name.clone()),
             ManifestView {
                 status,
+                external_control,
                 invalid_location: None,
                 revision: Some(revision),
                 services,

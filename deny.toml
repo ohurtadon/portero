@@ -1,7 +1,8 @@
 # cargo-deny policy. CI runs `cargo deny check` (see .github/workflows/ci.yml and scripts/verify.sh).
 #
-# Only the licenses and the sources of the dependencies that ship in the app are checked. Advisories are
-# left out on purpose: they would fail unrelated pull requests whenever a new one is published.
+# The licenses and the sources of the dependencies that ship in the app are checked on every pull request.
+# Advisories are not, so that a newly published one does not fail unrelated pull requests: the audit workflow
+# checks them weekly and when Cargo.lock changes, and the release workflow refuses to build with one.
 # Keep `targets` and `accepted` in step with about.toml, which generates THIRD-PARTY-LICENSES.txt.
 
 [graph]

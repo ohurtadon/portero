@@ -63,6 +63,13 @@ jobs:
           fi
           echo "version=$crate_version" >> "$GITHUB_OUTPUT"
 
+      # Never ship a dependency with a published vulnerability. This runs before any signing secret is in use.
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Check dependency advisories
+        run: cargo deny check advisories
+
       - name: Import the signing certificate
         id: signing
         env:
@@ -107,9 +114,6 @@ jobs:
             echo "key_path=$key_path"
           } >> "$GITHUB_OUTPUT"
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: portinel-release
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Package, sign and notarize

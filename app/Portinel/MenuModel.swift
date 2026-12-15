@@ -66,7 +66,7 @@ final class MenuModel {
             }
         )
         do {
-            session = try startDaemon(observer: observer, preferences: preferences)
+            session = try startDaemon(observer: observer, preferences: preferences, trustKey: TrustKey.load())
         } catch {
             state = MenuState(snapshot: nil, scanFailed: true)
         }
@@ -176,6 +176,20 @@ final class MenuModel {
         } catch {
             if reviewRequest == request { showManifestError(error) }
             return false
+        }
+    }
+
+    /// Records the user's choice to let the CLI and agents start, stop and restart the services
+    /// of the approved revision. Only this in-app control can change it.
+    func setExternalControl(root: String, revision: String, allowed: Bool) async {
+        guard let session else { return }
+        actionMessage = nil
+        do {
+            try await Task.detached {
+                try session.setExternalControl(root: root, revision: revision, allowed: allowed)
+            }.value
+        } catch {
+            showManifestError(error)
         }
     }
 

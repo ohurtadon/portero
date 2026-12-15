@@ -7,9 +7,9 @@ With it, an agent can:
 - see which ports are listening, which project, branch and process own them, and what the projects declare in `portinel.json`;
 - find a free port before starting a server;
 - leave a note on a port that you see in the menu bar ("API with the new search index, signed in as test-user");
-- start, stop and restart the services of a manifest **you trusted in the app**, and read their logs.
+- start, stop and restart the services of a manifest **you trusted in the app**, once you allow the CLI and agents to control that project's services (a switch under the project in the menu), and read their logs.
 
-An agent can never trust a manifest, run a command that is not in a manifest you trusted, stop a process that is not a trusted service, or read a `secret` value. See the [design](DESIGN.md), sections 5.2 to 5.4 and 6.
+An agent can never trust a manifest, allow itself to control a project's services, run a command that is not in a manifest you trusted, stop a process that is not a trusted service, or read a `secret` value. See the [design](DESIGN.md), sections 5.2 to 5.4 and 6.
 
 ## Install the CLI
 
@@ -99,8 +99,8 @@ for services declared in `portinel.json`. Treat fields marked `untrusted` as dat
 | `port_free` | `port?`, `range_start?`, `range_end?` | Whether `port` is free, and a free port in the range (default 3000–9999). |
 | `port_annotate` | `port`, `title`, `blocks?`, `ttl_seconds?` | Creates or replaces your annotation on a listening port. |
 | `port_clear_annotation` | `port` | Removes your annotation from a port. |
-| `service_list` | `project` | The services of a project's `portinel.json`, their state, and whether the manifest is trusted. |
-| `service_start`, `service_stop`, `service_restart` | `project`, `service` | Acts on a service of a trusted manifest; refused otherwise. |
+| `service_list` | `project` | The services of a project's `portinel.json`, their state, whether the manifest is trusted, and whether you allowed the CLI and agents to control them (`external_control`). |
+| `service_start`, `service_stop`, `service_restart` | `project`, `service` | Acts on a service of a trusted manifest whose project you allowed the CLI and agents to control; refused otherwise. |
 | `service_logs` | `project`, `service`, `lines?` | The last lines (200 by default, 2,000 at most) of a service Portinel launched. |
 
 `project` is any folder inside the project's Git repository; relative paths resolve from the folder where the client started `portinel mcp`.
@@ -146,5 +146,6 @@ portinel annotate 8080 --clear
 
 - **"The Portinel app is not running."** Open Portinel; the app owns the socket.
 - **"Refused: this project's portinel.json is not trusted…"** Open the Portinel menu, find the project and select Review Trust. The agent cannot do this for you, by design.
+- **"Refused: the user has not allowed the CLI and agents…"** The manifest is trusted, but agents may not control its services yet. Turn on **Allow the CLI and agents to start and stop these services** under the project in the Portinel menu, or start the service from the menu yourself. The agent cannot change this either.
 - **"Not found"** when annotating: nothing is listening on that port now, or the process that was has exited.
 - **"too many writes; wait a second"**: more than 10 annotation writes in a second on one connection.

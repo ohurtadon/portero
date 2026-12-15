@@ -52,7 +52,7 @@ cargo install --locked --path crates/portinel-cli
    }
    ```
 
-4. **Trust it.** Portinel shows the project's services right away, but runs nothing until you review the commands and approve them, in the app. Changing a command asks again. The commands are argument arrays that Portinel launches directly, never through a shell.
+4. **Trust it.** Portinel shows the project's services right away, but runs nothing until you review the commands and approve them, in the app. The review shows every argument and environment value exactly as it will run. Changing a command asks again. The commands are argument arrays that Portinel launches directly, never through a shell.
 5. **Start, restart, stop.** Use the service's buttons in the popover, or `portinel start|stop|restart web` from the project folder, and read its output with **Logs** or `portinel logs web`. Star a service to keep it in your favorites.
 6. **Bring your agent.** [Install the plugin](#use-it-with-ai-coding-agents) so it can find free ports, label what it starts, and start or restart your trusted services over MCP.
 
@@ -60,7 +60,7 @@ The full format is in the [`portinel.json` guide](docs/MANIFEST.md).
 
 ## Use it with AI coding agents
 
-Portinel is built to be used by agents as well as people. Through MCP (`portinel mcp`) an agent can see what is listening and which project owns each port, find a free port before starting a server, label the servers it starts so you recognize them in the menu bar, and start, stop and read the logs of the services in a `portinel.json` you trusted. It can never trust a manifest, run a command that is not in a trusted manifest, or read a secret.
+Portinel is built to be used by agents as well as people. Through MCP (`portinel mcp`) an agent can see what is listening and which project owns each port, find a free port before starting a server, label the servers it starts so you recognize them in the menu bar, and start, stop and read the logs of the services in a `portinel.json` you trusted, in projects where you allow it. It can never trust a manifest, give itself that permission, run a command that is not in a trusted manifest, or read a secret.
 
 For Claude Code, install the plugin once and it works in every project. It registers the MCP server and adds a skill that tells the agent when to use Portinel, so you do not have to add instructions to each project's `AGENTS.md`:
 

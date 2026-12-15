@@ -123,7 +123,9 @@ The first time Portinel sees a manifest, its Start buttons are disabled. Open th
 
 If any of those fields change, for example after a pull or when an agent edits the file, the project goes back to needing review. Names, URLs, ports and panels can change freely.
 
-Only you can grant trust, in the app. The CLI, the socket and MCP can read the manifest and act on trusted services, but have no way to approve one.
+Only you can grant trust, in the app. The CLI, the socket and MCP can read the manifest, but have no way to approve one.
+
+Trust covers the manifest, not the code its commands call: a script such as `./scripts/dev.sh` or a `package.json` script can change without a new review. That is why the `portinel` CLI and agents (MCP) cannot start, stop or restart a project's services until you turn on **Allow the CLI and agents to start and stop these services** under the trusted project in the menu. Turn it on for projects whose scripts you are happy for an agent to run. It stays on when you approve a new revision of the manifest, and only you can change it, in the app.
 
 ## Checking a manifest
 

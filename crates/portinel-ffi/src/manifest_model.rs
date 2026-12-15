@@ -189,6 +189,9 @@ pub struct ManifestPanel {
 pub struct ManifestView {
     /// Current approval state.
     pub status: TrustStatus,
+    /// The user allowed the CLI and agents to start, stop and restart this approved revision's
+    /// services. Always false unless the manifest is trusted.
+    pub external_control: bool,
     /// Optional location of invalid input.
     pub invalid_location: Option<ManifestLocation>,
     /// Current executable hash, when the manifest validates.

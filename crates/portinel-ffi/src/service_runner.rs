@@ -224,8 +224,10 @@ mod unix {
                 return Ok(candidate);
             }
         } else if let Some(path) = path {
-            for entry in std::env::split_paths(&path) {
-                let candidate = cwd.join(entry).join(program);
+            // A relative or empty entry would resolve inside the repository, letting a file
+            // there shadow the approved program name.
+            for entry in std::env::split_paths(&path).filter(|entry| entry.is_absolute()) {
+                let candidate = entry.join(program);
                 if valid(&candidate) {
                     return Ok(candidate);
                 }
@@ -311,6 +313,20 @@ mod unix {
                 .spawn(Stdio::null(), Stdio::null())
                 .unwrap_err();
             assert_eq!(error.raw_os_error(), Some(libc::ENOEXEC));
+        }
+
+        #[test]
+        fn ignores_relative_path_entries_that_point_into_the_repository() {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().canonicalize().unwrap();
+            let shadow = root.join("true");
+            fs::write(&shadow, "#!/bin/sh\nexit 1\n").unwrap();
+            fs::set_permissions(&shadow, fs::Permissions::from_mode(0o700)).unwrap();
+            let path = OsString::from(":.:bin:/usr/bin");
+            let resolved = resolve_program(Path::new("true"), &root, Some(path)).unwrap();
+            assert_eq!(resolved, Path::new("/usr/bin/true"));
+            let only_relative = OsString::from(".:");
+            assert!(resolve_program(Path::new("true"), &root, Some(only_relative)).is_err());
         }
 
         #[test]

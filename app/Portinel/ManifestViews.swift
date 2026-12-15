@@ -31,6 +31,19 @@ struct ManifestSection: View {
                     }
                 }
             }
+            if manifest.status == .trusted, let revision = manifest.revision {
+                Toggle(isOn: Binding(
+                    get: { manifest.externalControl },
+                    set: { allowed in
+                        Task { await model.setExternalControl(root: root, revision: revision, allowed: allowed) }
+                    }
+                )) {
+                    Text("manifest.external-control")
+                }
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .help(Text("manifest.external-control-help"))
+            }
             if let location = manifest.invalidLocation {
                 HStack(spacing: 5) {
                     Text(verbatim: location.field).monospaced()

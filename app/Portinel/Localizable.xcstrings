@@ -163,6 +163,20 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Línea %1$llu, columna %2$llu" } }
       }
     },
+    "manifest.external-control" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow the CLI and agents to start and stop these services" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Permitir que el CLI y los agentes inicien y detengan estos servicios" } }
+      }
+    },
+    "manifest.external-control-help" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Agents can then run the approved commands. Scripts those commands call, such as package.json scripts, can change without a new review." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los agentes podrán ejecutar los comandos aprobados. Los scripts a los que llaman, como los de package.json, pueden cambiar sin una nueva revisión." } }
+      }
+    },
     "manifest.hidden-change" : {
       "extractionState" : "manual",
       "localizations" : {

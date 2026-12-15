@@ -56,6 +56,7 @@ impl Services for SocketServices {
                     TrustStatus::Invalid => ManifestTrust::Invalid,
                     TrustStatus::StoreUnavailable => ManifestTrust::StoreUnavailable,
                 },
+                external_control: manifest.external_control,
                 untrusted: true,
                 services: manifest
                     .services
@@ -96,6 +97,9 @@ impl Services for SocketServices {
             if !manifest.services.iter().any(|service| service.id == id) {
                 return Err(ErrorReason::NotFound);
             }
+            if !manifest.external_control {
+                return Err(ErrorReason::NotAllowed);
+            }
             manifest.revision.clone().ok_or(ErrorReason::Untrusted)
         })?;
         let action = match verb {
@@ -105,7 +109,7 @@ impl Services for SocketServices {
         };
         let running_apps = self.observer.running_apps();
         self.app
-            .act(root, id, &revision, action, &running_apps)
+            .act(root, id, &revision, action, &running_apps, true)
             .map_err(reason)
     }
 
@@ -144,6 +148,7 @@ impl Services for SocketServices {
 fn reason(error: ServiceError) -> ErrorReason {
     match error {
         ServiceError::Untrusted => ErrorReason::Untrusted,
+        ServiceError::NotAllowed => ErrorReason::NotAllowed,
         ServiceError::DependencyUnavailable => ErrorReason::DependencyUnavailable,
         ServiceError::AppUnavailable => ErrorReason::AppUnavailable,
         ServiceError::Busy => ErrorReason::Busy,
