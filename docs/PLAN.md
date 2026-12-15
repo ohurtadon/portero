@@ -193,8 +193,8 @@ Goal: anyone can install Portinel.
 The items of M5.1 and M5.2 were first done under the former name, Portero, and the release `v0.1.0` went out with it. This block redoes what the name touches.
 
 - [x] Rename in this repository: crates, CLI, manifest and schema file names, environment variables, data paths, bundle identifier, Xcode project, assets, String Catalogs, site, docs, scripts, workflows, cask template and Claude Code plugin. Say the project is built in Rust in the README, the site and the cask.
-- [ ] Rename the GitHub repository to `ohurtadon/portinel` and check the site at `https://ohurtadon.github.io/portinel/`.
-- [ ] Remove the Portero release and tag `v0.1.0`, and release Portinel 0.1.0 from the renamed repository.
-- [ ] In the tap, replace `Casks/portero.rb` with `Casks/portinel.rb` and repeat the clean-Mac check.
+- [x] Rename the GitHub repository to `ohurtadon/portinel` and check the site at `https://ohurtadon.github.io/portinel/`. Done: the site and the schema answer at the new address (the old `/portero/` path is gone, as expected), the description is in English and says Rust, the topics include `rust`, and the open issues use the new name.
+- [x] Remove the Portero release and tag `v0.1.0`, and release Portinel 0.1.0 from the renamed repository. Done: a manual run on `main` and the tag run both signed, notarized and stapled the app, and `spctl` accepted the DMG and the app as Notarized Developer ID. [Portinel 0.1.0](https://github.com/ohurtadon/portinel/releases/tag/v0.1.0) carries `Portinel-0.1.0.dmg`, `SHA256SUMS` and `portinel.rb`, whose `sha256` matches the checksums.
+- [ ] In the tap, replace `Casks/portero.rb` with `Casks/portinel.rb` ([homebrew-tap#3](https://github.com/ohurtadon/homebrew-tap/pull/3): `brew style` and `brew audit --cask` pass) and repeat the clean-Mac check.
 
 **Done when**: a clean Mac installs Portinel from Homebrew, it opens without Gatekeeper warnings, and the quick start works as written.
