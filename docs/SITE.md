@@ -9,10 +9,10 @@ The site is a static page in [`site/`](../site) (HTML, CSS and one small script)
 | `site/index.html` | The whole page: hero, features, agents, trust model, manifest, install and FAQ. |
 | `site/styles.css` | Styles. System fonts only. |
 | `site/main.js` | Copy buttons for code blocks. The only script; it makes no requests. |
-| `site/favicon.svg` | Copied from `design/brand/portero-mark-dark.svg`. |
-| `schema/v1/portero.schema.json` | Not in `site/`: `scripts/build-site.sh` copies it from `schema/portero.schema.json` at build time, so the schema has one source. |
+| `site/favicon.svg` | Copied from `design/brand/portinel-mark-dark.svg`. |
+| `schema/v1/portinel.schema.json` | Not in `site/`: `scripts/build-site.sh` copies it from `schema/portinel.schema.json` at build time, so the schema has one source. |
 
-All links between site files are relative, so the site works from `https://<owner>.github.io/portero/` and from a custom domain at the root without changes.
+All links between site files are relative, so the site works from `https://<owner>.github.io/portinel/` and from a custom domain at the root without changes.
 
 ## Rules for the site
 
@@ -43,6 +43,6 @@ One-time setup, by the repository owner: **Settings, Pages, Source: GitHub Actio
 
 ## Custom domain (open, decision D7)
 
-Without a custom domain the site is at `https://ohurtadon.github.io/portero/` and the schema at `https://ohurtadon.github.io/portero/schema/v1/portero.schema.json`. To use a domain, add it under Settings, Pages, Custom domain and create the DNS records GitHub shows, and enable Enforce HTTPS once the certificate is issued. Because every link is relative, nothing in `site/` changes.
+Without a custom domain the site is at `https://ohurtadon.github.io/portinel/` and the schema at `https://ohurtadon.github.io/portinel/schema/v1/portinel.schema.json`. To use a domain, add it under Settings, Pages, Custom domain and create the DNS records GitHub shows, and enable Enforce HTTPS once the certificate is issued. Because every link is relative, nothing in `site/` changes.
 
 Until that is decided, the `$schema` examples in the docs keep pointing at `raw.githubusercontent.com`, which works today.

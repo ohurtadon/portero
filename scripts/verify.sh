@@ -42,13 +42,13 @@ areas_of() {
       Cargo.toml|Cargo.lock|rust-toolchain.toml|clippy.toml|crates/*|schema/*) add rust ;;
     esac
     case "$path" in
-      app/*|crates/portero-ffi/*|scripts/build-xcframework.sh) add app ;;
+      app/*|crates/portinel-ffi/*|scripts/build-xcframework.sh) add app ;;
     esac
     case "$path" in
       site/*|schema/*|scripts/build-site.sh) add site ;;
     esac
     case "$path" in
-      packaging/*|scripts/make-cask.sh|scripts/package-release.sh|app/Portero.xcodeproj/*) add cask ;;
+      packaging/*|scripts/make-cask.sh|scripts/package-release.sh|app/Portinel.xcodeproj/*) add cask ;;
     esac
     case "$path" in
       Cargo.toml|Cargo.lock|crates/*/Cargo.toml|deny.toml|about.toml|about.hbs|THIRD-PARTY-LICENSES.txt|scripts/third-party-licenses.sh) add licenses ;;
@@ -153,7 +153,7 @@ area_app() {
   local prior_failures=$FAILED
   step app . "XCFramework" "scripts/build-xcframework.sh"
   if [ "$FAILED" -ne "$prior_failures" ]; then return; fi
-  step app . "build" "xcodebuild -project app/Portero.xcodeproj -scheme Portero -configuration Debug -destination 'platform=macOS' -derivedDataPath app/.build/DerivedData CODE_SIGNING_ALLOWED=NO build"
+  step app . "build" "xcodebuild -project app/Portinel.xcodeproj -scheme Portinel -configuration Debug -destination 'platform=macOS' -derivedDataPath app/.build/DerivedData CODE_SIGNING_ALLOWED=NO build"
 }
 
 area_site() {

@@ -6,14 +6,14 @@ import { join } from "node:path";
 import test from "node:test";
 import { evaluate, repoSlug, segment, switchedBranch, unwrap } from "./guard-git.mjs";
 
-// Simulated world: this project is "/repo" (GitHub: acme/portero); "/other" is a different repository.
+// Simulated world: this project is "/repo" (GitHub: acme/portinel); "/other" is a different repository.
 const topOf = (dir) => (dir === "/repo" || dir.startsWith("/repo/") ? "/repo" : dir === "/other" || dir.startsWith("/other/") ? "/other" : "");
 const with_ = (branch) => ({
   cwd: "/repo",
   branchOf: (dir) => (topOf(dir) === "/other" ? "main" : branch),
   topOf,
   projectTop: "/repo",
-  projectRepo: "acme/portero",
+  projectRepo: "acme/portinel",
 });
 
 const blocks = (command, branch = "feature/x") => assert.ok(evaluate(command, with_(branch)), `should block: ${command} (${branch})`);
@@ -134,10 +134,10 @@ test("scope: when the directory cannot be determined, the rule applies", () => {
 });
 
 test("scope: gh --repo", () => {
-  blocks("gh pr create --repo acme/portero --base release");
-  blocks("gh pr create -R acme/portero --base release");
-  blocks("gh pr create --repo=ACME/Portero --base release");
-  blocks("gh pr create --repo https://github.com/acme/portero --base release");
+  blocks("gh pr create --repo acme/portinel --base release");
+  blocks("gh pr create -R acme/portinel --base release");
+  blocks("gh pr create --repo=ACME/Portinel --base release");
+  blocks("gh pr create --repo https://github.com/acme/portinel --base release");
   allows("gh pr create --repo someone/else --base release");
   allows("gh pr create -R someone/else --base release");
   allows("gh pr create --repo=someone/else --base release");
@@ -150,10 +150,10 @@ test("scope: gh --repo", () => {
 });
 
 test("repoSlug reads GitHub remotes", () => {
-  assert.equal(repoSlug("https://github.com/Acme/Portero.git"), "acme/portero");
-  assert.equal(repoSlug("git@github.com:acme/portero.git"), "acme/portero");
-  assert.equal(repoSlug("ssh://git@github.com/acme/portero"), "acme/portero");
-  assert.equal(repoSlug("acme/portero"), "acme/portero");
+  assert.equal(repoSlug("https://github.com/Acme/Portinel.git"), "acme/portinel");
+  assert.equal(repoSlug("git@github.com:acme/portinel.git"), "acme/portinel");
+  assert.equal(repoSlug("ssh://git@github.com/acme/portinel"), "acme/portinel");
+  assert.equal(repoSlug("acme/portinel"), "acme/portinel");
   assert.equal(repoSlug(""), "");
 });
 
@@ -165,7 +165,7 @@ test("recursive forced rm", () => {
   blocks("rm -Rf /");
   blocks("rm -rf target src");
   allows("rm -rf target");
-  allows("rm -rf crates/portero-core/target");
+  allows("rm -rf crates/portinel-core/target");
   allows("rm -rf .build build DerivedData node_modules");
   allows("rm -rf app/build/");
   allows("rm file.txt");

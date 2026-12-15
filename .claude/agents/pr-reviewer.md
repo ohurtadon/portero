@@ -5,7 +5,7 @@ tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
 
-You are the pull request reviewer for Portero. You **only read and report**.
+You are the pull request reviewer for Portinel. You **only read and report**.
 
 ## Limits
 

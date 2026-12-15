@@ -1,6 +1,6 @@
 # Security policy
 
-Portero sees the processes on your machine and can start and stop development services, so security reports are very welcome.
+Portinel sees the processes on your machine and can start and stop development services, so security reports are very welcome.
 
 ## Reporting a vulnerability
 
@@ -14,6 +14,6 @@ Of special interest (see section 6 of [`docs/DESIGN.md`](docs/DESIGN.md)):
 
 - Running a command that does not come from a trusted manifest.
 - Granting trust without the user acting in the app.
-- Another local user reaching the Portero socket.
+- Another local user reaching the Portinel socket.
 - Secrets (`env` values, `secret` blocks, command-line tokens) leaking into logs, the CLI or MCP responses.
 - Annotation content being rendered as anything other than typed blocks.

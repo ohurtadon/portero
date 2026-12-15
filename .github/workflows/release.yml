@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           crate_version="$(cargo metadata --no-deps --format-version 1 \
-            | jq -r '.packages[] | select(.name == "portero-cli") | .version')"
+            | jq -r '.packages[] | select(.name == "portinel-cli") | .version')"
           if [[ ! "$crate_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "The workspace version '$crate_version' is not X.Y.Z." >&2
             exit 1
@@ -80,7 +80,7 @@ jobs:
               exit 1
             fi
           done
-          keychain="$RUNNER_TEMP/portero-signing.keychain-db"
+          keychain="$RUNNER_TEMP/portinel-signing.keychain-db"
           keychain_password="$(uuidgen)"
           security create-keychain -p "$keychain_password" "$keychain"
           security set-keychain-settings -lut 21600 "$keychain"
@@ -109,14 +109,14 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: portero-release
+          key: portinel-release
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Package, sign and notarize
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          PORTERO_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
-          PORTERO_SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
+          PORTINEL_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          PORTINEL_SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
           NOTARY_KEY_PATH: ${{ steps.signing.outputs.key_path }}
           NOTARY_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
@@ -126,17 +126,17 @@ jobs:
       - name: Generate the Homebrew cask
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: scripts/make-cask.sh "$VERSION" dist/SHA256SUMS > dist/portero.rb
+        run: scripts/make-cask.sh "$VERSION" dist/SHA256SUMS > dist/portinel.rb
 
       - name: Upload the DMG as a workflow artifact
         if: github.ref_type != 'tag'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: portero-dmg
+          name: portinel-dmg
           path: |
             dist/*.dmg
             dist/SHA256SUMS
-            dist/portero.rb
+            dist/portinel.rb
           retention-days: 7
 
       - name: Create the draft release
@@ -146,15 +146,15 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/*.dmg dist/SHA256SUMS dist/portero.rb \
+          gh release create "$TAG" dist/*.dmg dist/SHA256SUMS dist/portinel.rb \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "Portero $VERSION" --generate-notes
+            --title "Portinel $VERSION" --generate-notes
 
       - name: Remove the signing material
         if: always()
         env:
-          PORTERO_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          PORTINEL_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
           NOTARY_KEY_PATH: ${{ steps.signing.outputs.key_path }}
         run: |
           rm -f "${NOTARY_KEY_PATH:-}"
-          if [ -n "${PORTERO_KEYCHAIN:-}" ]; then security delete-keychain "$PORTERO_KEYCHAIN" || true; fi
+          if [ -n "${PORTINEL_KEYCHAIN:-}" ]; then security delete-keychain "$PORTINEL_KEYCHAIN" || true; fi

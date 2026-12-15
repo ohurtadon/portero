@@ -56,7 +56,7 @@ jobs:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: portero-app
+          key: portinel-app
       - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: scripts/verify.sh app
 
@@ -69,7 +69,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo test -p portero-core -p portero-manifest -p portero-cli -p portero-daemon
+      - run: cargo test -p portinel-core -p portinel-manifest -p portinel-cli -p portinel-daemon
 
   # Every dependency that ships must be under an allowed license (deny.toml), and THIRD-PARTY-LICENSES.txt, which
   # the app bundles, must match Cargo.lock. The tools are pinned: a new cargo-about can change the output.

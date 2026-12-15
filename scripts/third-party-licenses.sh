@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Generates THIRD-PARTY-LICENSES.txt: the notices and license texts of the Rust crates that ship in Portero.
+# Generates THIRD-PARTY-LICENSES.txt: the notices and license texts of the Rust crates that ship in Portinel.
 #
 # Usage: scripts/third-party-licenses.sh [--check]
 #   no option  rewrites THIRD-PARTY-LICENSES.txt.
 #   --check    fails if the committed file is out of date (run it after changing Cargo.lock).
 #
 # Needs cargo-about (`brew install cargo-about`, or `cargo install --locked cargo-about`). The configuration is
-# about.toml and the template is about.hbs. Portero's own crates are left out: LICENSE-MIT and LICENSE-APACHE cover them.
+# about.toml and the template is about.hbs. Portinel's own crates are left out: LICENSE-MIT and LICENSE-APACHE cover them.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -37,7 +37,7 @@ trap 'rm -f "$RAW" "$GENERATED"' EXIT
 cd "$ROOT"
 cargo about generate --locked --config about.toml about.hbs >"$RAW"
 # cargo-about lists the workspace crates too, because they declare no `publish = false`.
-grep -v -E '^- portero-[a-z-]+ ' "$RAW" >"$GENERATED"
+grep -v -E '^- portinel-[a-z-]+ ' "$RAW" >"$GENERATED"
 
 if [ "$CHECK" -eq 1 ]; then
   if [ ! -f "$OUTPUT_FILE" ] || ! diff -u "$OUTPUT_FILE" "$GENERATED" >/dev/null; then

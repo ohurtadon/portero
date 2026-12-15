@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Portero does not work as expected.
+description: Something in Portinel does not work as expected.
 labels: [bug]
 body:
   - type: markdown
@@ -19,14 +19,14 @@ body:
       label: Steps to reproduce
       placeholder: |
         1. Start a dev server with `npm run dev` in my-app
-        2. Run `portero ls`
+        2. Run `portinel ls`
         3. …
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Portero version
+      label: Portinel version
       placeholder: "0.1.0, or the commit you built"
     validations:
       required: true
@@ -41,5 +41,5 @@ body:
     id: output
     attributes:
       label: Relevant output
-      description: Output of `portero ls --json` or `portero info <port>`, or a log excerpt.
+      description: Output of `portinel ls --json` or `portinel info <port>`, or a log excerpt.
       render: text

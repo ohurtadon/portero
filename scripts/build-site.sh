@@ -21,16 +21,16 @@ esac
 mkdir -p "$OUT/schema/v1"
 cp -R "$SITE/." "$OUT/"
 # The schema is published under a versioned path so a v2 manifest can get its own without breaking `$schema` URLs.
-cp "$ROOT/schema/portero.schema.json" "$OUT/schema/v1/portero.schema.json"
+cp "$ROOT/schema/portinel.schema.json" "$OUT/schema/v1/portinel.schema.json"
 
 fail=0
 problem() { echo "site: $*" >&2; fail=1; }
 
-for f in index.html styles.css main.js favicon.svg schema/v1/portero.schema.json; do
+for f in index.html styles.css main.js favicon.svg schema/v1/portinel.schema.json; do
   [ -f "$OUT/$f" ] || problem "missing $f"
 done
 
-python3 -I -m json.tool "$OUT/schema/v1/portero.schema.json" >/dev/null 2>&1 || problem "the schema is not valid JSON"
+python3 -I -m json.tool "$OUT/schema/v1/portinel.schema.json" >/dev/null 2>&1 || problem "the schema is not valid JSON"
 
 # Nothing may load from, or talk to, another origin. Links to other pages (<a href>) are fine.
 external='(https?:)?//'

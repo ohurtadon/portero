@@ -1,0 +1,42 @@
+[package]
+name = "portinel-ffi"
+description = "UniFFI facade consumed by the Portinel macOS app."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+# Not published: only portinel-core and portinel-manifest go to crates.io.
+publish = false
+
+[lib]
+crate-type = ["lib", "staticlib"]
+
+[features]
+bindgen = ["uniffi/cli"]
+
+[[bin]]
+name = "portinel-bindgen-swift"
+path = "src/bin/bindgen_swift.rs"
+required-features = ["bindgen"]
+
+[dependencies]
+aho-corasick = "1"
+cap-std = "4"
+portinel-core = { path = "../portinel-core" }
+portinel-daemon = { path = "../portinel-daemon" }
+portinel-manifest = { path = "../portinel-manifest" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile = "3"
+thiserror.workspace = true
+tokio.workspace = true
+uniffi.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+rustix = { version = "1", features = ["event", "fs", "process"] }
+
+[lints]
+workspace = true

@@ -40,12 +40,12 @@ test("format: protected main", () => {
 test("format: working branch with PR, changes and milestones", () => {
   const text = format({
     branch: "feature/x",
-    pr: { number: 7, title: "Add x", baseRefName: "main", url: "https://github.com/acme/portero/pull/7" },
+    pr: { number: 7, title: "Add x", baseRefName: "main", url: "https://github.com/acme/portinel/pull/7" },
     uncommitted: 3,
     milestones: parseStatus(PLAN),
   });
   assert.match(text, /Current branch: feature\/x\./);
-  assert.match(text, /Open PR: #7 "Add x" against main \(https:\/\/github.com\/acme\/portero\/pull\/7\)\./);
+  assert.match(text, /Open PR: #7 "Add x" against main \(https:\/\/github.com\/acme\/portinel\/pull\/7\)\./);
   assert.match(text, /Uncommitted changes: 3 file\(s\)\./);
   assert.match(text, /Milestone in progress \(docs\/PLAN.md\): M1 · Core and CLI\./);
   assert.match(text, /Next milestone not started: M2 · Menu bar app\./);

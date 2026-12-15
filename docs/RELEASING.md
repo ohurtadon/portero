@@ -1,14 +1,14 @@
-# Releasing Portero
+# Releasing Portinel
 
 How a version becomes a signed, notarized DMG on GitHub. The pipeline is [`release.yml`](../.github/workflows/release.yml); the work happens in [`scripts/package-release.sh`](../scripts/package-release.sh), which you can also run on your own machine.
 
 ## What a release contains
 
-- `Portero-<version>.dmg`: the universal (arm64 and x86_64) app, signed with a Developer ID Application certificate, notarized and stapled, next to an `Applications` link.
+- `Portinel-<version>.dmg`: the universal (arm64 and x86_64) app, signed with a Developer ID Application certificate, notarized and stapled, next to an `Applications` link.
 - Inside the app, `Contents/Resources`: `LICENSE-MIT`, `LICENSE-APACHE` and `THIRD-PARTY-LICENSES.txt`, the notices of the bundled crates (the packaging script refuses to run without them).
 - `SHA256SUMS`: the checksum of the DMG.
-- `portero.rb`: the Homebrew cask for this version, generated from `SHA256SUMS` (see "Publishing the Homebrew cask").
-- Inside the app, `Contents/Helpers/portero`: the universal CLI, signed with the app. Settings links it into `/usr/local/bin`; the Homebrew cask links it into Homebrew's `bin` directory.
+- `portinel.rb`: the Homebrew cask for this version, generated from `SHA256SUMS` (see "Publishing the Homebrew cask").
+- Inside the app, `Contents/Helpers/portinel`: the universal CLI, signed with the app. Settings links it into `/usr/local/bin`; the Homebrew cask links it into Homebrew's `bin` directory.
 
 The release is created as a **draft**. Nothing is public until the owner publishes it.
 
@@ -38,7 +38,7 @@ The signing identity is read from the certificate, so there is no secret for it.
 
 ```bash
 git switch main && git pull --ff-only
-git tag -a vX.Y.Z -m "Portero X.Y.Z"
+git tag -a vX.Y.Z -m "Portinel X.Y.Z"
 git push origin vX.Y.Z
 ```
 
@@ -48,23 +48,23 @@ The tag is annotated but not signed. What protects the release is who can create
 
 ## Publishing the Homebrew cask
 
-The cask lives in its own repository, `ohurtadon/homebrew-tap` (decision D8 in the design): Homebrew only treats a repository whose name starts with `homebrew-` as a tap. This repository keeps the template (`packaging/homebrew/portero.rb.in`) and the generator (`scripts/make-cask.sh`), and every release carries the finished cask as the `portero.rb` asset.
+The cask lives in its own repository, `ohurtadon/homebrew-tap` (decision D8 in the design): Homebrew only treats a repository whose name starts with `homebrew-` as a tap. This repository keeps the template (`packaging/homebrew/portinel.rb.in`) and the generator (`scripts/make-cask.sh`), and every release carries the finished cask as the `portinel.rb` asset.
 
 **Once**, create the public repository `ohurtadon/homebrew-tap` with a README, and protect `main` as in this repository. Create it before the first release, so the pull request with the cask can follow right after publishing: the cask downloads the DMG from the published release.
 
 **For each release**, after you publish it:
 
-1. Download `portero.rb` from the release and, in a branch of the tap, copy it to `Casks/portero.rb`.
-2. In the tap, run `brew style Casks/portero.rb` and `brew audit --cask ohurtadon/tap/portero`, and open a pull request. Do not add `--new`: it also checks that the GitHub repository is notable (30 forks, 30 watchers or 75 stars), a rule for the official `homebrew-cask` repository that a personal tap always fails. `brew audit` only loads a cask from a tap, so add the branch as a tap (`brew tap ohurtadon/tap <path to the clone>`) and trust it. To leave your own trust list alone, set `XDG_CONFIG_HOME` to a throwaway folder for the trust and audit commands, then `brew untap ohurtadon/tap`.
-3. On a clean Mac, after merging: `brew install --cask ohurtadon/tap/portero`. Portero must open with no Gatekeeper warning, and `portero ls` must work from a new terminal (`portero --version` joins the check once [#43](https://github.com/ohurtadon/portero/issues/43) lands). Then `brew uninstall --cask ohurtadon/tap/portero` must quit the app and remove the link.
+1. Download `portinel.rb` from the release and, in a branch of the tap, copy it to `Casks/portinel.rb`.
+2. In the tap, run `brew style Casks/portinel.rb` and `brew audit --cask ohurtadon/tap/portinel`, and open a pull request. Do not add `--new`: it also checks that the GitHub repository is notable (30 forks, 30 watchers or 75 stars), a rule for the official `homebrew-cask` repository that a personal tap always fails. `brew audit` only loads a cask from a tap, so add the branch as a tap (`brew tap ohurtadon/tap <path to the clone>`) and trust it. To leave your own trust list alone, set `XDG_CONFIG_HOME` to a throwaway folder for the trust and audit commands, then `brew untap ohurtadon/tap`.
+3. On a clean Mac, after merging: `brew install --cask ohurtadon/tap/portinel`. Portinel must open with no Gatekeeper warning, and `portinel ls` must work from a new terminal (`portinel --version` joins the check once [#43](https://github.com/ohurtadon/portinel/issues/43) lands). Then `brew uninstall --cask ohurtadon/tap/portinel` must quit the app and remove the link.
 
 Things to check the first time:
 
-- Homebrew 7 asks you to trust the cask the first time: after tapping it prints `Do you want to proceed with the trust change? [y/n]`, and `y` records `Trusted cask ohurtadon/tap/portero`. Where it cannot ask (a script, `brew audit`) it refuses with `Refusing to load cask ... from untrusted tap` and suggests `brew trust ohurtadon/tap`. The tap's README says so; the install instructions in this repository's README and on the site must say so too, and the plan item stays open until they do.
+- Homebrew 7 asks you to trust the cask the first time: after tapping it prints `Do you want to proceed with the trust change? [y/n]`, and `y` records `Trusted cask ohurtadon/tap/portinel`. Where it cannot ask (a script, `brew audit`) it refuses with `Refusing to load cask ... from untrusted tap` and suggests `brew trust ohurtadon/tap`. The tap's README says so; the install instructions in this repository's README and on the site must say so too, and the plan item stays open until they do.
 - The cask has no `verified:` argument in its `url`: Homebrew 7 deprecates it and warns on every install. The template and the cask in the tap must not bring it back.
-- A second macOS user cannot share your Homebrew: `/opt/homebrew/var/homebrew/locks` and `Library/Taps` belong to the user who installed it and the group cannot write to them. For the clean-Mac check, give that user its own prefix (`git clone https://github.com/Homebrew/brew ~/homebrew`, then `eval "$(~/homebrew/bin/brew shellenv)"` in its `~/.zprofile`). The app still goes to `/Applications`, which the `admin` group can write, and the link to `portero` lands in `~/homebrew/bin`. Homebrew prints `Tier 3` and bottle warnings for that prefix; they are not failures. Delete the user when done.
-- The cask links `portero` into Homebrew's `bin` (`/opt/homebrew/bin` on Apple silicon). A graphical app that launches an agent may not have it on its `PATH`; the agent guide covers registering the absolute path.
-- Settings can also link `portero` into `/usr/local/bin`. Both links point at the same helper, so having both does no harm.
+- A second macOS user cannot share your Homebrew: `/opt/homebrew/var/homebrew/locks` and `Library/Taps` belong to the user who installed it and the group cannot write to them. For the clean-Mac check, give that user its own prefix (`git clone https://github.com/Homebrew/brew ~/homebrew`, then `eval "$(~/homebrew/bin/brew shellenv)"` in its `~/.zprofile`). The app still goes to `/Applications`, which the `admin` group can write, and the link to `portinel` lands in `~/homebrew/bin`. Homebrew prints `Tier 3` and bottle warnings for that prefix; they are not failures. Delete the user when done.
+- The cask links `portinel` into Homebrew's `bin` (`/opt/homebrew/bin` on Apple silicon). A graphical app that launches an agent may not have it on its `PATH`; the agent guide covers registering the absolute path.
+- Settings can also link `portinel` into `/usr/local/bin`. Both links point at the same helper, so having both does no harm.
 
 Updating the tap by hand costs one small pull request per release. Automating it would need a token that lets a workflow here write to the tap, which is a new secret and a new trust boundary; do not add it without the owner deciding it.
 
@@ -72,21 +72,21 @@ Updating the tap by hand costs one small pull request per release. Automating it
 
 ```bash
 shasum -a 256 -c SHA256SUMS
-xcrun stapler validate Portero-X.Y.Z.dmg
-spctl --assess --type open --context context:primary-signature --verbose=2 Portero-X.Y.Z.dmg
+xcrun stapler validate Portinel-X.Y.Z.dmg
+spctl --assess --type open --context context:primary-signature --verbose=2 Portinel-X.Y.Z.dmg
 ```
 
-After copying the app to `/Applications`, `spctl --assess --type execute --verbose=2 /Applications/Portero.app` must say `accepted` with `source=Notarized Developer ID`, and opening it must show no Gatekeeper warning.
+After copying the app to `/Applications`, `spctl --assess --type execute --verbose=2 /Applications/Portinel.app` must say `accepted` with `source=Notarized Developer ID`, and opening it must show no Gatekeeper warning.
 
 ## Building on your own machine
 
 Without any variable the script produces an ad-hoc signed DMG that works on the machine that built it and that Gatekeeper rejects elsewhere. It is the way to test the packaging itself:
 
 ```bash
-scripts/package-release.sh 0.0.0 /tmp/portero-dist
+scripts/package-release.sh 0.0.0 /tmp/portinel-dist
 ```
 
-To sign and notarize locally, export `PORTERO_SIGN_IDENTITY` (for example `Developer ID Application: Your Name (TEAMID)`) and `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`. The script reads them from the environment only. It prints the identity's name, which is public in every signature, and never the key, its ID or the issuer.
+To sign and notarize locally, export `PORTINEL_SIGN_IDENTITY` (for example `Developer ID Application: Your Name (TEAMID)`) and `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`. The script reads them from the environment only. It prints the identity's name, which is public in every signature, and never the key, its ID or the issuer.
 
 ## If notarization fails
 

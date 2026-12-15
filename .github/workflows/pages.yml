@@ -6,14 +6,14 @@ on:
   pull_request:
     paths:
       - "site/**"
-      - "schema/portero.schema.json"
+      - "schema/portinel.schema.json"
       - "scripts/build-site.sh"
       - ".github/workflows/pages.yml"
   push:
     branches: [main]
     paths:
       - "site/**"
-      - "schema/portero.schema.json"
+      - "schema/portinel.schema.json"
       - "scripts/build-site.sh"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
