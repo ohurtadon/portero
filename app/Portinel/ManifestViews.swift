@@ -20,6 +20,13 @@ struct ManifestSection: View {
             HStack {
                 Label(status, systemImage: manifest.status == .trusted ? "checkmark.shield" : "shield")
                     .foregroundStyle(manifest.status == .changed ? Color.orange : Color.secondary)
+                if manifest.status == .trusted && manifest.externalControl {
+                    // Shown only while the permission is on, so the header stays one line.
+                    Image(systemName: "terminal")
+                        .foregroundStyle(.secondary)
+                        .help(Text("manifest.external-control-help"))
+                        .accessibilityLabel(Text("manifest.external-control-help"))
+                }
                 Spacer()
                 if let revision = manifest.revision, manifest.status == .untrusted || manifest.status == .changed {
                     Button("manifest.review-action") {
@@ -30,19 +37,24 @@ struct ManifestSection: View {
                         }
                     }
                 }
-            }
-            if manifest.status == .trusted, let revision = manifest.revision {
-                Toggle(isOn: Binding(
-                    get: { manifest.externalControl },
-                    set: { allowed in
-                        Task { await model.setExternalControl(root: root, revision: revision, allowed: allowed) }
+                if manifest.status == .trusted, let revision = manifest.revision {
+                    Menu {
+                        Toggle(isOn: Binding(
+                            get: { manifest.externalControl },
+                            set: { allowed in
+                                Task { await model.setExternalControl(root: root, revision: revision, allowed: allowed) }
+                            }
+                        )) {
+                            Text("manifest.external-control")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
                     }
-                )) {
-                    Text("manifest.external-control")
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .accessibilityLabel(Text("manifest.menu"))
                 }
-                .toggleStyle(.switch)
-                .controlSize(.mini)
-                .help(Text("manifest.external-control-help"))
             }
             if let location = manifest.invalidLocation {
                 HStack(spacing: 5) {
@@ -75,6 +87,7 @@ struct ManifestSection: View {
                             .help(Text(favorite ? "favorites.remove" : "favorites.add"))
                             .accessibilityLabel(Text(favorite ? "favorites.remove" : "favorites.add"))
                         }
+                        serviceMenu(service)
                     }
                     ForEach(service.endpoints, id: \.id) { endpoint in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -92,7 +105,6 @@ struct ManifestSection: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    serviceActions(service)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -135,22 +147,29 @@ struct ManifestSection: View {
         }
     }
 
-    private func serviceActions(_ service: ManifestService) -> some View {
+    /// The actions of a service, in the same kind of menu as a port row's. Each one is enabled only
+    /// when it applies; Start, Stop and Restart also need an approved manifest.
+    private func serviceMenu(_ service: ManifestService) -> some View {
         let busy = service.state == .busy || model.actingServices.contains([root, service.id])
-        return HStack(spacing: 6) {
-            HStack(spacing: 6) {
-                if service.state == .stopped || service.state == .busy {
-                    Button("manifest.start") { run(service, action: .start) }
-                } else {
-                    Button("manifest.stop") { run(service, action: .stop) }.disabled(!service.canStop)
-                    Button("service.restart") { run(service, action: .restart) }.disabled(!service.canStop)
-                }
-            }
-            .disabled(busy || model.state.scanFailed || manifest.status != .trusted)
-            if service.hasLogs {
-                Button("service.logs") { model.showServiceLog(root: root, service: service) }
-            }
+        let actionable = !busy && !model.state.scanFailed && manifest.status == .trusted
+        let up = service.state == .running || service.state == .partial
+        return Menu {
+            Button("manifest.start", systemImage: "play.circle") { run(service, action: .start) }
+                .disabled(!actionable || service.state != .stopped)
+            Button("service.restart", systemImage: "arrow.clockwise") { run(service, action: .restart) }
+                .disabled(!actionable || !up || !service.canStop)
+            Button("manifest.stop", systemImage: "stop.circle", role: .destructive) { run(service, action: .stop) }
+                .disabled(!actionable || !up || !service.canStop)
+            Divider()
+            Button("service.logs", systemImage: "doc.text") { model.showServiceLog(root: root, service: service) }
+                .disabled(!service.hasLogs)
+        } label: {
+            Image(systemName: "ellipsis.circle")
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(Text("service.menu"))
     }
 
     private func run(_ service: ManifestService, action: ServiceAction) {

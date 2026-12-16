@@ -146,6 +146,6 @@ portinel annotate 8080 --clear
 
 - **"The Portinel app is not running."** Open Portinel; the app owns the socket.
 - **"Refused: this project's portinel.json is not trusted…"** Open the Portinel menu, find the project and select Review Trust. The agent cannot do this for you, by design.
-- **"Refused: the user has not allowed the CLI and agents…"** The manifest is trusted, but agents may not control its services yet. Turn on **Allow the CLI and agents to start and stop these services** under the project in the Portinel menu, or start the service from the menu yourself. The agent cannot change this either.
+- **"Refused: the user has not allowed the CLI and agents…"** The manifest is trusted, but agents may not control its services yet. Turn on **Allow CLI and Agent Control** in the project's "⋯" menu in Portinel, or start the service from its own "⋯" menu yourself. The agent cannot change this either.
 - **"Not found"** when annotating: nothing is listening on that port now, or the process that was has exited.
 - **"too many writes; wait a second"**: more than 10 annotation writes in a second on one connection.

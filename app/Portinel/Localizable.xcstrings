@@ -58,6 +58,12 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Registros" } }
       }
     },
+    "service.menu" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Service actions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Acciones del servicio" } }
+      }
+    },
     "service.logs-title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -166,15 +172,21 @@
     "manifest.external-control" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow the CLI and agents to start and stop these services" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Permitir que el CLI y los agentes inicien y detengan estos servicios" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Allow CLI and Agent Control" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Permitir control desde el CLI y los agentes" } }
       }
     },
     "manifest.external-control-help" : {
       "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Agents can then run the approved commands. Scripts those commands call, such as package.json scripts, can change without a new review." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Los agentes podrán ejecutar los comandos aprobados. Los scripts a los que llaman, como los de package.json, pueden cambiar sin una nueva revisión." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The CLI and agents can start and stop these services. Scripts the approved commands call, such as package.json scripts, can change without a new review." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El CLI y los agentes pueden iniciar y detener estos servicios. Los scripts a los que llaman los comandos aprobados, como los de package.json, pueden cambiar sin una nueva revisión." } }
+      }
+    },
+    "manifest.menu" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Project actions" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Acciones del proyecto" } }
       }
     },
     "manifest.hidden-change" : {
