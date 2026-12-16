@@ -10,7 +10,7 @@
     {
       "name": "portinel",
       "description": "Use Portinel from Claude Code: see what listens on the machine, find free ports, label dev servers and run the services of trusted manifests.",
-      "version": "0.2.1",
+      "version": "0.3.0",
       "source": "./plugins/portinel"
     }
   ]
