@@ -25,6 +25,12 @@ final class MenuModel {
     var favoritesOnly: Bool {
         didSet { defaults.set(favoritesOnly, forKey: Key.favoritesOnly) }
     }
+    /// Which view the list shows: what is listening, or the services of the projects' manifests.
+    var section: Section {
+        didSet { defaults.set(section.rawValue, forKey: Key.section) }
+    }
+
+    enum Section: String { case ports, services }
 
     enum Surface { case popover, window }
     private(set) var actingServices: Set<[String]> = []
@@ -44,6 +50,7 @@ final class MenuModel {
         static let interval = "pollingInterval"
         static let notifications = "listenerCloseNotifications"
         static let favoritesOnly = "favoritesOnly"
+        static let section = "listSection"
     }
 
     init() {
@@ -56,6 +63,7 @@ final class MenuModel {
         )
         notificationsEnabled = defaults.bool(forKey: Key.notifications)
         favoritesOnly = defaults.bool(forKey: Key.favoritesOnly)
+        section = defaults.string(forKey: Key.section).flatMap(Section.init(rawValue:)) ?? .ports
         favorites = favoriteStore.favorites()
         let observer = SnapshotObserver(
             publish: { [weak self] state in
@@ -370,24 +378,61 @@ final class MenuModel {
         actionMessage = nil
         do {
             guard let path = try session?.reveal(id: row.id) else { throw ActionError.Unavailable }
-            let directory = URL(fileURLWithPath: path, isDirectory: true)
-            guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-                throw ActionError.Unavailable
-            }
-            let workspace = NSWorkspace.shared
-            if inTerminal {
-                // Pass a reference to the verified folder so a replacement at the path is not opened.
-                guard let folder = (directory as NSURL).fileReferenceURL(),
-                      (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
-                    throw ActionError.Unavailable
-                }
-                let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app", isDirectory: true)
-                _ = try await workspace.open([folder], withApplicationAt: terminal, configuration: .init())
-            } else {
-                workspace.activateFileViewerSelecting([directory])
-            }
+            try await revealFolder(path, inTerminal: inTerminal)
         } catch {
             showActionError(error)
+        }
+    }
+
+    /// Opens or copies a link a manifest declares. Only `http` and `https` links, as the service's
+    /// name link allows.
+    func openLink(_ address: String, copy: Bool = false) {
+        actionMessage = nil
+        guard let url = Self.webLink(address) else {
+            actionMessage = String(localized: "action.unavailable")
+            return
+        }
+        if copy {
+            NSPasteboard.general.clearContents()
+            actionMessage = NSPasteboard.general.setString(address, forType: .string)
+                ? String(localized: "action.copied") : String(localized: "action.unavailable")
+        } else if !NSWorkspace.shared.open(url) {
+            actionMessage = String(localized: "action.unavailable")
+        }
+    }
+
+    static func webLink(_ address: String) -> URL? {
+        guard let url = URL(string: address), url.host() != nil,
+              ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return nil }
+        return url
+    }
+
+    /// Shows a project's folder in Finder or opens it in Terminal.
+    func revealProject(_ root: String, inTerminal: Bool = false) async {
+        actionMessage = nil
+        do {
+            try await revealFolder(root, inTerminal: inTerminal)
+        } catch {
+            showActionError(error)
+        }
+    }
+
+    private func revealFolder(_ path: String, inTerminal: Bool) async throws {
+        let directory = URL(fileURLWithPath: path, isDirectory: true)
+        guard (try? directory.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+            throw ActionError.Unavailable
+        }
+        let workspace = NSWorkspace.shared
+        if inTerminal {
+            // Pass a reference to the verified folder so a replacement at the path is not opened.
+            guard let folder = (directory as NSURL).fileReferenceURL(),
+                  (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else {
+                throw ActionError.Unavailable
+            }
+            let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app", isDirectory: true)
+            _ = try await workspace.open([folder], withApplicationAt: terminal, configuration: .init())
+        } else {
+            workspace.activateFileViewerSelecting([directory])
         }
     }
 

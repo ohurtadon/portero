@@ -51,6 +51,24 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Inicia los servicios requeridos e inténtalo de nuevo." } }
       }
     },
+    "section.ports" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Ports" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Puertos" } }
+      }
+    },
+    "section.services" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Services" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Servicios" } }
+      }
+    },
+    "section.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "View" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Vista" } }
+      }
+    },
     "service.logs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -656,6 +674,12 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "No se pudieron guardar los favoritos." } }
       }
     },
+    "empty.favorite-services" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No favorite services yet. Tap the star on a service to keep it here." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no hay servicios favoritos. Pulsa la estrella de un servicio para tenerlo aquí." } }
+      }
+    },
     "empty.favorites" : {
       "comment" : "Empty state when the Favorites filter is on and nothing is a favorite.",
       "extractionState" : "manual",
@@ -676,6 +700,12 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "No ports are listening." } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "No hay puertos en escucha." } }
+      }
+    },
+    "empty.services" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No projects with a portinel.json found yet." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Aún no se encontró ningún proyecto con portinel.json." } }
       }
     },
     "group.docker-desktop" : {
