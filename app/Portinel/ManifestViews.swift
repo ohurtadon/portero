@@ -105,13 +105,27 @@ struct ManifestSection: View {
         }
     }
 
-    /// The actions of a service, in the same kind of menu as a port row's. Each one is enabled only
-    /// when it applies; Start, Stop and Restart also need an approved manifest.
+    /// The actions of a service, in the same kind of menu as a port row's: its link, the project's
+    /// folder, the service actions and its logs. Each one is enabled only when it applies; Start,
+    /// Stop and Restart also need an approved manifest.
     private func serviceMenu(_ service: ManifestService) -> some View {
         let busy = service.state == .busy || model.actingServices.contains([root, service.id])
         let actionable = !busy && !model.state.scanFailed && manifest.status == .trusted
         let up = service.state == .running || service.state == .partial
+        let link = (service.url ?? service.endpoints.lazy.compactMap(\.url).first).flatMap {
+            MenuModel.webLink($0) == nil ? nil : $0
+        }
         return Menu {
+            Button("action.open", systemImage: "arrow.up.right.square") { link.map { model.openLink($0) } }
+                .disabled(link == nil)
+            Button("action.copy-url", systemImage: "link") { link.map { model.openLink($0, copy: true) } }
+                .disabled(link == nil)
+            Divider()
+            Button("action.reveal", systemImage: "folder") { Task { await model.revealProject(root) } }
+            Button("action.terminal", systemImage: "terminal") {
+                Task { await model.revealProject(root, inTerminal: true) }
+            }
+            Divider()
             Button("manifest.start", systemImage: "play.circle") { run(service, action: .start) }
                 .disabled(!actionable || service.state != .stopped)
             Button("service.restart", systemImage: "arrow.clockwise") { run(service, action: .restart) }

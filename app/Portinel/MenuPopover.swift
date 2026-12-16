@@ -54,6 +54,16 @@ struct MenuPopover: View {
                 }
             }
             Spacer(minLength: 8)
+            Picker(selection: Binding(get: { model.section }, set: { model.section = $0 })) {
+                Text("section.ports").tag(MenuModel.Section.ports)
+                Text("section.services").tag(MenuModel.Section.services)
+            } label: {
+                Text("section.title")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .controlSize(.small)
             Toggle(isOn: Binding(get: { model.favoritesOnly }, set: { model.favoritesOnly = $0 })) {
                 Label("favorites.title", systemImage: model.favoritesOnly ? "star.fill" : "star")
             }
@@ -68,113 +78,9 @@ struct MenuPopover: View {
     @ViewBuilder
     private var content: some View {
         if let snapshot = state.snapshot {
-            let projects = snapshot.projects.filter { shows($0.rows, scope: $0.scope, keepsEmpty: true) }
-            let dockerGroups = snapshot.dockerGroups.filter { shows($0.rows, scope: $0.scope) }
-            let noProject = visible(snapshot.noProject, scope: favoriteScopeNoProject())
-            let hasNoProject = !noProject.isEmpty || !closed(favoriteScopeNoProject()).isEmpty
-            let system = model.favoritesOnly ? [] : snapshot.system
-            let known = Set(snapshot.projects.map(\.scope) + snapshot.dockerGroups.map(\.scope) + [favoriteScopeNoProject()])
-            let orphans = orphanClosedScopes(excluding: known)
-            if projects.isEmpty && dockerGroups.isEmpty && !hasNoProject && system.isEmpty && orphans.isEmpty {
-                message(model.favoritesOnly ? "empty.favorites" : "empty.ports",
-                        symbol: model.favoritesOnly ? "star" : "network")
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 16) {
-                        ForEach(projects, id: \.root) { group in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    // The path is the tooltip of the name and branch only: on the whole
-                                    // block it would cover the tooltips of the buttons inside it.
-                                    Group {
-                                        Text(verbatim: group.name)
-                                            .font(.subheadline.weight(.semibold))
-                                        if let branch = group.branch {
-                                            Text(verbatim: branch)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(1)
-                                        }
-                                    }
-                                    .help(Text(verbatim: group.root))
-                                    if let manifest = group.manifest {
-                                        Spacer()
-                                        ManifestHeader(root: group.root, manifest: manifest, model: model)
-                                    }
-                                }
-                                if let manifest = group.manifest,
-                                   !model.favoritesOnly
-                                    || !ManifestSection.visibleServices(manifest, scope: group.scope, model: model).isEmpty {
-                                    ManifestSection(
-                                        root: group.root, scope: group.scope, project: group.name,
-                                        manifest: manifest, model: model
-                                    )
-                                }
-                                rows(group.rows, scope: group.scope, project: group.name, root: group.root, manifest: group.manifest)
-                            }
-                        }
-                        ForEach(dockerGroups, id: \.id) { group in
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    let runtime: LocalizedStringKey = group.runtime == .desktop
-                                        ? "group.docker-desktop" : "group.orbstack"
-                                    if let project = group.composeProject {
-                                        Text(verbatim: project)
-                                            .font(.subheadline.weight(.semibold))
-                                        Text(runtime)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    } else {
-                                        Text(runtime).font(.subheadline.weight(.semibold))
-                                    }
-                                }
-                                rows(
-                                    group.rows, scope: group.scope,
-                                    project: group.composeProject ?? String(localized: group.runtime == .desktop
-                                        ? "group.docker-desktop" : "group.orbstack")
-                                )
-                            }
-                        }
-                        if hasNoProject {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("group.no-project")
-                                    .font(.subheadline.weight(.semibold))
-                                rows(snapshot.noProject, scope: favoriteScopeNoProject(), project: "")
-                            }
-                        }
-                        // Closed favorites whose project has no listener left.
-                        ForEach(orphans, id: \.scope) { orphan in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(verbatim: orphan.project)
-                                    .font(.subheadline.weight(.semibold))
-                                rows([], scope: orphan.scope, project: orphan.project)
-                            }
-                        }
-                        if !system.isEmpty {
-                            DisclosureGroup(isExpanded: $showsSystem) {
-                                rows(system, scope: nil, project: "")
-                                    .padding(.top, 6)
-                            } label: {
-                                HStack {
-                                    Text("group.system")
-                                        .font(.subheadline.weight(.semibold))
-                                    Text(verbatim: system.count.formatted())
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(GeometryReader { proxy in
-                        Color.clear.preference(key: ListHeightKey.self, value: proxy.size.height)
-                    })
-                }
-                .onPreferenceChange(ListHeightKey.self) { if $0 > 0 { listHeight = $0 } }
-                // A bare ScrollView has no ideal height inside a MenuBarExtra window and
-                // collapses to zero, so size it to its content, capped at maxListHeight.
-                .frame(height: min(listHeight, Self.maxListHeight))
+            switch model.section {
+            case .ports: ports(snapshot)
+            case .services: services(snapshot)
             }
         } else if state.scanFailed {
             message("scan.unavailable", symbol: "exclamationmark.circle")
@@ -189,6 +95,154 @@ struct MenuPopover: View {
         }
     }
 
+    /// What is listening now, grouped by project, container runtime, no project and system. A port
+    /// a manifest service declares is named after that service; the services themselves are in the
+    /// Services view.
+    @ViewBuilder
+    private func ports(_ snapshot: MenuSnapshot) -> some View {
+        let projects = snapshot.projects.filter { shows($0.rows, scope: $0.scope) }
+        let dockerGroups = snapshot.dockerGroups.filter { shows($0.rows, scope: $0.scope) }
+        let noProject = visible(snapshot.noProject, scope: favoriteScopeNoProject())
+        let hasNoProject = !noProject.isEmpty || !closed(favoriteScopeNoProject()).isEmpty
+        let system = model.favoritesOnly ? [] : snapshot.system
+        let known = Set(snapshot.projects.map(\.scope) + snapshot.dockerGroups.map(\.scope) + [favoriteScopeNoProject()])
+        let orphans = orphanClosedScopes(excluding: known)
+        if projects.isEmpty && dockerGroups.isEmpty && !hasNoProject && system.isEmpty && orphans.isEmpty {
+            message(model.favoritesOnly ? "empty.favorites" : "empty.ports",
+                    symbol: model.favoritesOnly ? "star" : "network")
+        } else {
+            list {
+                ForEach(projects, id: \.root) { group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        projectTitle(group)
+                        rows(group.rows, scope: group.scope, project: group.name, root: group.root, manifest: group.manifest)
+                    }
+                }
+                ForEach(dockerGroups, id: \.id) { group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline) {
+                            let runtime: LocalizedStringKey = group.runtime == .desktop
+                                ? "group.docker-desktop" : "group.orbstack"
+                            if let project = group.composeProject {
+                                Text(verbatim: project)
+                                    .font(.subheadline.weight(.semibold))
+                                Text(runtime)
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            } else {
+                                Text(runtime).font(.subheadline.weight(.semibold))
+                            }
+                        }
+                        rows(
+                            group.rows, scope: group.scope,
+                            project: group.composeProject ?? String(localized: group.runtime == .desktop
+                                ? "group.docker-desktop" : "group.orbstack")
+                        )
+                    }
+                }
+                if hasNoProject {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("group.no-project")
+                            .font(.subheadline.weight(.semibold))
+                        rows(snapshot.noProject, scope: favoriteScopeNoProject(), project: "")
+                    }
+                }
+                // Closed favorites whose project has no listener left.
+                ForEach(orphans, id: \.scope) { orphan in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(verbatim: orphan.project)
+                            .font(.subheadline.weight(.semibold))
+                        rows([], scope: orphan.scope, project: orphan.project)
+                    }
+                }
+                if !system.isEmpty {
+                    DisclosureGroup(isExpanded: $showsSystem) {
+                        rows(system, scope: nil, project: "")
+                            .padding(.top, 6)
+                    } label: {
+                        HStack {
+                            Text("group.system")
+                                .font(.subheadline.weight(.semibold))
+                            Text(verbatim: system.count.formatted())
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The projects with a `portinel.json`: trust status, the CLI and agent control permission, and
+    /// each declared service with its state and actions, then the manifest's panels.
+    @ViewBuilder
+    private func services(_ snapshot: MenuSnapshot) -> some View {
+        let projects = snapshot.projects.filter { group in
+            guard let manifest = group.manifest else { return false }
+            return !model.favoritesOnly
+                || !ManifestSection.visibleServices(manifest, scope: group.scope, model: model).isEmpty
+        }
+        if projects.isEmpty {
+            message(model.favoritesOnly ? "empty.favorite-services" : "empty.services",
+                    symbol: model.favoritesOnly ? "star" : "shippingbox")
+        } else {
+            list {
+                ForEach(projects, id: \.root) { group in
+                    if let manifest = group.manifest {
+                        VStack(alignment: .leading, spacing: 6) {
+                            projectTitle(group)
+                            ManifestSection(
+                                root: group.root, scope: group.scope, project: group.name,
+                                manifest: manifest, model: model
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A project's name and branch, with the path as their tooltip. In the Services view the
+    /// manifest's controls follow at the end of the line.
+    private func projectTitle(_ group: MenuGroup) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            // The path is the tooltip of the name and branch only: on the whole block it would
+            // cover the tooltips of the buttons inside it.
+            Group {
+                Text(verbatim: group.name)
+                    .font(.subheadline.weight(.semibold))
+                if let branch = group.branch {
+                    Text(verbatim: branch)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .help(Text(verbatim: group.root))
+            if model.section == .services, let manifest = group.manifest {
+                Spacer()
+                ManifestHeader(root: group.root, manifest: manifest, model: model)
+            }
+        }
+    }
+
+    private func list<Content: View>(@ViewBuilder _ items: () -> Content) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                items()
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(GeometryReader { proxy in
+                Color.clear.preference(key: ListHeightKey.self, value: proxy.size.height)
+            })
+        }
+        .onPreferenceChange(ListHeightKey.self) { if $0 > 0 { listHeight = $0 } }
+        // A bare ScrollView has no ideal height inside a MenuBarExtra window and
+        // collapses to zero, so size it to its content, capped at maxListHeight.
+        .frame(height: min(listHeight, Self.maxListHeight))
+    }
+
     /// Live rows to list: all of them, or only the favorites when the filter is on.
     private func visible(_ entries: [PortRow], scope: String) -> [PortRow] {
         model.favoritesOnly ? entries.filter { model.isFavorite(scope: scope, port: $0.port) } : entries
@@ -198,11 +252,9 @@ struct MenuPopover: View {
         model.closedFavorites.filter { $0.scope == scope }
     }
 
-    /// Whether a project or container group has anything to show. A project with a manifest but no
-    /// listener stays listed, except under the favorites filter.
-    private func shows(_ entries: [PortRow], scope: String, keepsEmpty: Bool = false) -> Bool {
+    /// Whether a project or container group has a port to show, live or a closed favorite.
+    private func shows(_ entries: [PortRow], scope: String) -> Bool {
         !visible(entries, scope: scope).isEmpty || !closed(scope).isEmpty
-            || (keepsEmpty && entries.isEmpty && !model.favoritesOnly)
     }
 
     /// Scopes that hold closed favorites but no group in the snapshot, in a stable order.
@@ -274,9 +326,7 @@ struct MenuPopover: View {
                 }
             }
             if let scope {
-                // A port a manifest service declares is shown by that service's block, with its own
-                // star and Start button, so it is not repeated here as a closed row.
-                ForEach(closed(scope).filter { model.service(on: $0.port, in: manifest) == nil }, id: \.port) { favorite in
+                ForEach(closed(scope), id: \.port) { favorite in
                     HStack(spacing: 8) {
                         ClosedFavoriteRow(favorite: favorite, name: favorite.label)
                         if manifest != nil {
