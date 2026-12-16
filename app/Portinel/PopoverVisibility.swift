@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// MenuBarExtra can keep its content mounted after the window is dismissed.
+/// MenuBarExtra can keep its content mounted after the window is dismissed. The view also lets
+/// its window show tooltips while the app is inactive.
 struct PopoverVisibility: NSViewRepresentable {
     let changed: @MainActor (Bool) -> Void
 
@@ -37,6 +38,9 @@ final class VisibilityView: NSView {
         let notifications = NotificationCenter.default
         notifications.removeObserver(self)
         if let window {
+            // The menu bar window rarely makes the app active, and AppKit hides the tooltips of an
+            // inactive app's windows unless the window allows them.
+            window.allowsToolTipsWhenApplicationIsInactive = true
             for name in [NSWindow.didChangeOcclusionStateNotification, NSWindow.willCloseNotification] {
                 notifications.addObserver(self, selector: #selector(windowChanged(_:)), name: name, object: window)
             }
