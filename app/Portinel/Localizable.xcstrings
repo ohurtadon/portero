@@ -176,17 +176,17 @@
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Permitir control desde el CLI y los agentes" } }
       }
     },
-    "manifest.external-control-help" : {
-      "extractionState" : "manual",
+    "manifest.external-control-off" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "The CLI and agents can start and stop these services. Scripts the approved commands call, such as package.json scripts, can change without a new review." } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "El CLI y los agentes pueden iniciar y detener estos servicios. Los scripts a los que llaman los comandos aprobados, como los de package.json, pueden cambiar sin una nueva revisión." } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The CLI and agents cannot start or stop these services. Click to allow it." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El CLI y los agentes no pueden iniciar ni detener estos servicios. Haz clic para permitirlo." } }
       }
     },
-    "manifest.menu" : {
+    "manifest.external-control-on" : {
+      "extractionState" : "manual",
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Project actions" } },
-        "es" : { "stringUnit" : { "state" : "translated", "value" : "Acciones del proyecto" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The CLI and agents can start and stop these services. Scripts the approved commands call, such as package.json scripts, can change without a new review. Click to turn this off." } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "El CLI y los agentes pueden iniciar y detener estos servicios. Los scripts a los que llaman los comandos aprobados, como los de package.json, pueden cambiar sin una nueva revisión. Haz clic para desactivarlo." } }
       }
     },
     "manifest.hidden-change" : {
@@ -610,6 +610,18 @@
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Quit Portinel" } },
         "es" : { "stringUnit" : { "state" : "translated", "value" : "Salir de Portinel" } }
+      }
+    },
+    "favorites.show-all" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show all ports" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar todos los puertos" } }
+      }
+    },
+    "favorites.show-only" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Show only favorites" } },
+        "es" : { "stringUnit" : { "state" : "translated", "value" : "Mostrar solo favoritos" } }
       }
     },
     "favorites.title" : {

@@ -17,44 +17,12 @@ struct ManifestSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(status, systemImage: manifest.status == .trusted ? "checkmark.shield" : "shield")
-                    .foregroundStyle(manifest.status == .changed ? Color.orange : Color.secondary)
-                if manifest.status == .trusted && manifest.externalControl {
-                    // Shown only while the permission is on, so the header stays one line.
-                    Image(systemName: "terminal")
-                        .foregroundStyle(.secondary)
-                        .help(Text("manifest.external-control-help"))
-                        .accessibilityLabel(Text("manifest.external-control-help"))
-                }
-                Spacer()
-                if let revision = manifest.revision, manifest.status == .untrusted || manifest.status == .changed {
-                    Button("manifest.review-action") {
-                        Task {
-                            if await model.stageManifestReview(root: root, revision: revision) {
-                                model.showManifestReview()
-                            }
-                        }
-                    }
-                }
-                if manifest.status == .trusted, let revision = manifest.revision {
-                    Menu {
-                        Toggle(isOn: Binding(
-                            get: { manifest.externalControl },
-                            set: { allowed in
-                                Task { await model.setExternalControl(root: root, revision: revision, allowed: allowed) }
-                            }
-                        )) {
-                            Text("manifest.external-control")
-                        }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .accessibilityLabel(Text("manifest.menu"))
-                }
+            // A manifest Portinel cannot use says why in words; the other states are the title
+            // row's shield.
+            if manifest.status == .invalid {
+                Text("manifest.invalid").foregroundStyle(.secondary)
+            } else if manifest.status == .storeUnavailable {
+                Text("manifest.store-unavailable").foregroundStyle(.secondary)
             }
             if let location = manifest.invalidLocation {
                 HStack(spacing: 5) {
@@ -128,16 +96,6 @@ struct ManifestSection: View {
         .controlSize(.small)
     }
 
-    private var status: LocalizedStringKey {
-        switch manifest.status {
-        case .untrusted: "manifest.untrusted"
-        case .trusted: "manifest.trusted"
-        case .changed: "manifest.changed"
-        case .invalid: "manifest.invalid"
-        case .storeUnavailable: "manifest.store-unavailable"
-        }
-    }
-
     private func serviceStatus(_ state: ServiceState) -> LocalizedStringKey {
         switch state {
         case .stopped: "service.stopped"
@@ -175,6 +133,66 @@ struct ManifestSection: View {
     private func run(_ service: ManifestService, action: ServiceAction) {
         guard manifest.status == .trusted, let revision = manifest.revision else { return }
         Task { await model.actOnService(root: root, service: service, revision: revision, action: action) }
+    }
+}
+
+/// The manifest controls at the end of a project's title row: Review while the manifest needs
+/// approval, the CLI and agent control switch of a trusted manifest (blue when on), and the trust
+/// status as a shield whose tooltip names it.
+struct ManifestHeader: View {
+    let root: String
+    let manifest: ManifestView
+    let model: MenuModel
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let revision = manifest.revision, manifest.status == .untrusted || manifest.status == .changed {
+                Button("manifest.review-action") {
+                    Task {
+                        if await model.stageManifestReview(root: root, revision: revision) {
+                            model.showManifestReview()
+                        }
+                    }
+                }
+                .controlSize(.small)
+            }
+            if manifest.status == .trusted, let revision = manifest.revision {
+                let allowed = manifest.externalControl
+                Button {
+                    Task { await model.setExternalControl(root: root, revision: revision, allowed: !allowed) }
+                } label: {
+                    Image(systemName: "dot.radiowaves.left.and.right")
+                        .foregroundStyle(allowed ? Color.blue : Color.secondary)
+                }
+                .buttonStyle(.borderless)
+                .help(Text(allowed ? "manifest.external-control-on" : "manifest.external-control-off"))
+                .accessibilityLabel(Text("manifest.external-control"))
+                .accessibilityAddTraits(allowed ? [.isToggle, .isSelected] : .isToggle)
+            }
+            Image(systemName: symbol)
+                .foregroundStyle(manifest.status == .changed ? Color.orange : Color.secondary)
+                .help(Text(status))
+                .accessibilityLabel(Text(status))
+        }
+    }
+
+    private var symbol: String {
+        switch manifest.status {
+        case .trusted: "checkmark.shield"
+        case .changed: "exclamationmark.shield"
+        case .invalid, .storeUnavailable: "xmark.shield"
+        case .untrusted: "shield"
+        }
+    }
+
+    private var status: LocalizedStringKey {
+        switch manifest.status {
+        case .untrusted: "manifest.untrusted"
+        case .trusted: "manifest.trusted"
+        case .changed: "manifest.changed"
+        case .invalid: "manifest.invalid"
+        case .storeUnavailable: "manifest.store-unavailable"
+        }
     }
 }
 

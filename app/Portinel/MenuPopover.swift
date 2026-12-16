@@ -58,7 +58,9 @@ struct MenuPopover: View {
                 Label("favorites.title", systemImage: model.favoritesOnly ? "star.fill" : "star")
             }
             .toggleStyle(.button)
+            .labelStyle(.iconOnly)
             .controlSize(.small)
+            .help(Text(model.favoritesOnly ? "favorites.show-all" : "favorites.show-only"))
         }
         .padding(16)
     }
@@ -82,13 +84,22 @@ struct MenuPopover: View {
                         ForEach(projects, id: \.root) { group in
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack(alignment: .firstTextBaseline) {
-                                    Text(verbatim: group.name)
-                                        .font(.subheadline.weight(.semibold))
-                                    if let branch = group.branch {
-                                        Text(verbatim: branch)
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                            .lineLimit(1)
+                                    // The path is the tooltip of the name and branch only: on the whole
+                                    // block it would cover the tooltips of the buttons inside it.
+                                    Group {
+                                        Text(verbatim: group.name)
+                                            .font(.subheadline.weight(.semibold))
+                                        if let branch = group.branch {
+                                            Text(verbatim: branch)
+                                                .font(.caption)
+                                                .foregroundStyle(.secondary)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                    .help(Text(verbatim: group.root))
+                                    if let manifest = group.manifest {
+                                        Spacer()
+                                        ManifestHeader(root: group.root, manifest: manifest, model: model)
                                     }
                                 }
                                 if let manifest = group.manifest,
@@ -101,7 +112,6 @@ struct MenuPopover: View {
                                 }
                                 rows(group.rows, scope: group.scope, project: group.name, root: group.root, manifest: group.manifest)
                             }
-                            .help(Text(verbatim: group.root))
                         }
                         ForEach(dockerGroups, id: \.id) { group in
                             VStack(alignment: .leading, spacing: 6) {
