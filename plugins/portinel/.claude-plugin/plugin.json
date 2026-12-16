@@ -1,6 +1,6 @@
 {
   "name": "portinel",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Use Portinel from Claude Code: see what listens on the machine, find free ports, label dev servers and run the services of trusted manifests.",
   "author": {
     "name": "ohurtadon"
